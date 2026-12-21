@@ -38,7 +38,7 @@ func (e *Engine) Prepare(app *applist.App, folders []string) error {
 	if name == "" {
 		name = path.Base(app.Repository)
 	}
-	if pick.Installer(release.Assets, app.Pattern, true, e.Arch) != nil {
+	if pick.Installer(release.Assets, app.Pattern, true, true, e.Arch) != nil {
 		programs, err := e.installedPrograms()
 		if err != nil {
 			return err

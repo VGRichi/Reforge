@@ -68,12 +68,20 @@ var (
 	notForArchive = words("source", "src", "debug", "pdb", "symbols", "linux", "mac", "macos", "osx", "darwin", "native", "steamrt")
 )
 
+// Installers for all users or for the current user, like RSCode's SystemSetup and UserSetup (VS Code's way)
+var (
+	allUsersWord = regexp.MustCompile(`(?i)system|machine|all-?users`)
+	userWord     = regexp.MustCompile(`(?i)user`)
+)
+
 // IsArchive reports whether the file is an archive Reforge can extract.
 func IsArchive(name string) bool { return archiveExt.MatchString(name) }
 
-// Installer picks the Windows installer for this PC: the right architecture, and the same kind (.msi or
-// .exe) as what's installed. pattern, when set, picks by wildcard instead.
-func Installer(assets []github.Asset, pattern string, wantMSI bool, arch Arch) *github.Asset {
+// Installer picks the Windows installer for this PC: the right architecture, the same kind (.msi or
+// .exe) as what's installed, and, when a release has one installer for the current user and one for
+// all users, the one installed the same way (another way installs a second copy of the app). pattern,
+// when set, picks by wildcard instead.
+func Installer(assets []github.Asset, pattern string, wantMSI, perUser bool, arch Arch) *github.Asset {
 	if pattern != "" {
 		return byPattern(assets, pattern)
 	}
@@ -87,6 +95,14 @@ func Installer(assets []github.Asset, pattern string, wantMSI bool, arch Arch) *
 		}
 		if setupWord.MatchString(a.Name) {
 			score += 2
+		}
+		switch { // all users first: "allusers" has "user" in it too
+		case allUsersWord.MatchString(a.Name):
+			score += scope(!perUser)
+		case userWord.MatchString(a.Name):
+			score += scope(perUser)
+		default:
+			score += 2 // doesn't say
 		}
 		return score, true
 	})
@@ -109,6 +125,16 @@ func Archive(assets []github.Asset, pattern string, arch Arch) *github.Asset {
 		}
 		return score, true
 	})
+}
+
+// scope scores an installer that says who it installs for: ahead of one that doesn't say (2) when that's
+// what's wanted, behind it when it isn't, but never below 0, which would mean another architecture. Less
+// than the architecture or .msi/.exe, which matter more.
+func scope(wanted bool) int {
+	if wanted {
+		return 4
+	}
+	return 0
 }
 
 func archScore(name string, arch Arch) int {

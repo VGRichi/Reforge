@@ -38,7 +38,7 @@ func (e *Engine) updateInstaller(app *applist.App, release *github.Release, prog
 		r.Status = UpToDate
 		return nil
 	}
-	asset := pick.Installer(release.Assets, app.Pattern, program.MSI, e.Arch)
+	asset := pick.Installer(release.Assets, app.Pattern, program.MSI, program.PerUser, e.Arch)
 	switch {
 	case asset == nil:
 		r.set(Skipped, "No matching Windows installer in this release")
@@ -49,13 +49,38 @@ func (e *Engine) updateInstaller(app *applist.App, release *github.Release, prog
 		if err := e.runInstaller(app, asset, r, Updated, !program.PerUser); err != nil || r.Status != Updated {
 			return err
 		}
+		before, err := e.installedPrograms() // read before the update
+		if err != nil {
+			return err
+		}
 		after, err := e.System.Programs()
 		if err != nil {
 			return err
 		}
-		remember(app, release, FindProgram(after, app.Name))
+		// What the installer changed, not just the first app named like it: an installer that installed
+		// a second copy instead (for all users, say) would otherwise be remembered as the old copy's update
+		updated := FindProgram(changed(before, after), app.Name)
+		if updated == nil {
+			updated = FindProgram(after, app.Name)
+		}
+		remember(app, release, updated)
 	}
 	return nil
+}
+
+// changed lists the apps in after that weren't in before, or had another version.
+func changed(before, after []system.Program) []system.Program {
+	seen := map[string]bool{}
+	for _, p := range before {
+		seen[p.Key+"|"+p.Version] = true
+	}
+	var list []system.Program
+	for _, p := range after {
+		if !seen[p.Key+"|"+p.Version] {
+			list = append(list, p)
+		}
+	}
+	return list
 }
 
 // remember records the release Reforge just installed and the version Windows shows for it.
@@ -95,7 +120,8 @@ func (e *Engine) install(app *applist.App, force bool, r *Result) error {
 		return err
 	}
 	r.Latest = release.Tag
-	asset := pick.Installer(release.Assets, app.Pattern, true, e.Arch)
+	// For the current user when there's a choice: it needs no admin rights
+	asset := pick.Installer(release.Assets, app.Pattern, true, true, e.Arch)
 	if asset == nil {
 		r.set(Skipped, "No Windows installer in this release (for a zip tool, use reforge add --dest)")
 		return nil
@@ -121,10 +147,6 @@ func (e *Engine) install(app *applist.App, force bool, r *Result) error {
 	if err != nil {
 		return err
 	}
-	seen := map[string]bool{}
-	for _, p := range before {
-		seen[p.Key+"|"+p.Version] = true
-	}
 	if err := e.runInstaller(app, asset, r, Installed, false); err != nil {
 		return err
 	}
@@ -140,11 +162,9 @@ func (e *Engine) install(app *applist.App, force bool, r *Result) error {
 	}
 	var found *system.Program
 	leaf := strings.ToLower(path.Base(app.Repository))
-	for i := range after {
-		p := &after[i]
-		if seen[p.Key+"|"+p.Version] {
-			continue
-		}
+	news := changed(before, after)
+	for i := range news {
+		p := &news[i]
 		if found == nil || (!strings.Contains(strings.ToLower(found.Name), leaf) && strings.Contains(strings.ToLower(p.Name), leaf)) {
 			found = p
 		}

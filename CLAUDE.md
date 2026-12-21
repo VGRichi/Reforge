@@ -29,6 +29,9 @@ tools shipped as archives (.zip, .7z, .tar.gz). Commands: `add`, `list`, `update
   the tag. After Reforge installs one, it saves the tag in `InstalledVersion` and the version Windows
   showed in `InstalledAs`, and compares tags while Windows still shows that version (issue #19: Nuvio's
   0.1.33-alpha shows as 1.1.33).
+- When a release has an installer for the current user and one for all users (RSCode's `UserSetup` and
+  `SystemSetup`), updates use the one matching how the app is installed; the other installs a second copy.
+  After an update, the app Windows added or changed is what's remembered.
 - MSI updates run `msiexec /i … /qn /norestart`, plus `ALLUSERS=1` for apps installed for all users (or
   they fail with 1603). All-users apps need admin rights, so without them the status is `NeedsAdmin`.
 - `Engine.DryRun` (used by `list`) checks without downloading or asking anything.
