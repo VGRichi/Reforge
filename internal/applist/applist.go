@@ -114,10 +114,14 @@ func Save(path string, apps []*App) error {
 		return err
 	}
 	temp := path + ".tmp"
-	if err := os.WriteFile(temp, append(data, '\n'), 0o644); err != nil {
-		return err
+	err = os.WriteFile(temp, append(data, '\n'), 0o644)
+	if err == nil {
+		err = os.Rename(temp, path)
 	}
-	return os.Rename(temp, path)
+	if err != nil {
+		os.Remove(temp) // a half-written or unused temp file is no use to anyone
+	}
+	return err
 }
 
 // Find returns the app with this exact name (ignoring case), or nil.

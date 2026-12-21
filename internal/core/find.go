@@ -1,12 +1,13 @@
 package core
 
 import (
+	"cmp"
 	"io/fs"
 	"net/url"
 	"path"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/VGRichi/Reforge/internal/archive"
@@ -104,7 +105,7 @@ func (e *Engine) downloads(folders []string) []download {
 			}
 		}
 	})
-	sort.SliceStable(files, func(i, j int) bool { return files[i].mod > files[j].mod })
+	slices.SortStableFunc(files, func(a, b file) int { return cmp.Compare(b.mod, a.mod) })
 	var list []download
 	for _, f := range files {
 		m := releasePage.FindStringSubmatch(e.System.DownloadOrigin(f.path))

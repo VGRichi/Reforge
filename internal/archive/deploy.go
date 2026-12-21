@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/VGRichi/Reforge/internal/wildcard"
@@ -143,7 +143,8 @@ func PruneBackups(appBackupDir string, keep int) {
 			names = append(names, e.Name())
 		}
 	}
-	sort.Sort(sort.Reverse(sort.StringSlice(names)))
+	slices.Sort(names)
+	slices.Reverse(names)
 	for i := keep; i < len(names); i++ {
 		os.RemoveAll(filepath.Join(appBackupDir, names[i]))
 	}

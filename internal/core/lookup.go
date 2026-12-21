@@ -1,8 +1,9 @@
 package core
 
 import (
+	"cmp"
 	"path"
-	"sort"
+	"slices"
 
 	"github.com/VGRichi/Reforge/internal/github"
 )
@@ -43,11 +44,8 @@ func (e *Engine) SearchRepos(name string) ([]github.Repo, error) {
 		}
 		return 1
 	}
-	sort.SliceStable(repos, func(i, j int) bool {
-		if ri, rj := rank(repos[i]), rank(repos[j]); ri != rj {
-			return ri < rj
-		}
-		return repos[i].Stars > repos[j].Stars
+	slices.SortStableFunc(repos, func(a, b github.Repo) int {
+		return cmp.Or(cmp.Compare(rank(a), rank(b)), cmp.Compare(b.Stars, a.Stars))
 	})
 	return repos, nil
 }

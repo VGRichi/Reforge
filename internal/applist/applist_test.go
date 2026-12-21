@@ -79,6 +79,18 @@ func TestSaveRoundTripWithoutTempFile(t *testing.T) {
 	}
 }
 
+func TestFailedSaveLeavesNoTempFile(t *testing.T) {
+	// A folder where the list should be makes the rename fail on every OS
+	path := filepath.Join(t.TempDir(), "apps.json")
+	os.MkdirAll(filepath.Join(path, "in-the-way"), 0o755)
+	if err := Save(path, []*App{{Name: "A", Repository: "o/a"}}); err == nil {
+		t.Fatal("want an error when the list can't be replaced")
+	}
+	if _, err := os.Stat(path + ".tmp"); !os.IsNotExist(err) {
+		t.Error("the temp file was left behind")
+	}
+}
+
 func TestSaveOmitsEmptyFields(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "apps.json")
 	Save(path, []*App{{Name: "A", Repository: "o/a"}})

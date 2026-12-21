@@ -1,6 +1,10 @@
 package wildcard
 
-import "testing"
+import (
+	"strings"
+	"testing"
+	"time"
+)
 
 func TestMatch(t *testing.T) {
 	tests := []struct {
@@ -21,11 +25,34 @@ func TestMatch(t *testing.T) {
 		{"", "", true},
 		{"", "a", false},
 		{"*setup*", "PhotoCraft-Setup-x64.exe", true},
+		{"*.tar.gz", "tool.tar.tar.gz", true},
+		{"a*b*c", "aXbYbZc", true},
+		{"a*b?c", "abXbYc", true},
+		{"*[0-9].zip", "App-v1x.zip", false},
+		{"*[0-9].zip", "App-v12.zip", true},
+		{"**x", "abx", true},
+		{"a*", "", false},
+		{"[", "[", true},
 	}
 	for _, tt := range tests {
 		if got := Match(tt.pattern, tt.name); got != tt.want {
 			t.Errorf("Match(%q, %q) = %v, want %v", tt.pattern, tt.name, got, tt.want)
 		}
+	}
+}
+
+// Many stars that keep almost matching took exponential time before; now it's one pass.
+func TestMatchManyStarsIsFast(t *testing.T) {
+	name := strings.Repeat("a", 200)
+	done := make(chan bool, 1)
+	go func() { done <- Match(strings.Repeat("*a", 20)+"*b", name) }()
+	select {
+	case got := <-done:
+		if got {
+			t.Error("matched a name without b")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("still matching after 5 seconds")
 	}
 }
 
