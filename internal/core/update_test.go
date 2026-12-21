@@ -100,6 +100,31 @@ func TestUpdateAllUsersMsiPassesAllUsers(t *testing.T) {
 	}
 }
 
+// RSCode, installed for the user, ships an installer for the user and one for all users. The update
+// must use the user one: the other installs a second copy beside it.
+func TestUpdateUsesTheInstallerForTheSameUsers(t *testing.T) {
+	te, app := installerCase(t)
+	te.gh.release = release("v1.1.0", asset("PhotoCraftSystemSetup-x64-1.1.0.exe", te.gh.payload), asset("PhotoCraftUserSetup-x64-1.1.0.exe", te.gh.payload))
+	if r := te.Update(app); r.Status != Updated || len(te.sys.runs) != 1 || filepath.Base(te.sys.runs[0].file) != "PhotoCraftUserSetup-x64-1.1.0.exe" {
+		t.Fatalf("got %+v, runs %v", r, te.sys.runs)
+	}
+}
+
+// When an update installs a second copy, it's the new copy that's remembered, not the old one that
+// still has the name: otherwise the old copy would look updated (RSCode, December 2026).
+func TestUpdateRemembersTheCopyItInstalled(t *testing.T) {
+	te, app := installerCase(t)
+	old := te.sys.programs[0]
+	allUsers := system.Program{Name: "PhotoCraft 1.1.0 (All Users)", Version: "1.1.0", Key: `HKLM\Uninstall\PhotoCraft`}
+	te.sys.after = []system.Program{old, allUsers}
+	if r := te.Update(app); r.Status != Updated {
+		t.Fatalf("got %+v", r)
+	}
+	if app.InstalledVersion != "v1.1.0" || app.InstalledAs != "1.1.0" {
+		t.Errorf("remembered %q as %q; want the new copy's 1.1.0", app.InstalledVersion, app.InstalledAs)
+	}
+}
+
 // An app whose installer numbers versions differently from its tags (Windows 1.1.33 for tag 0.1.33-alpha)
 func numberedDifferentlyCase(t *testing.T) (*testEngine, *applist.App) {
 	te, app := installerCase(t)

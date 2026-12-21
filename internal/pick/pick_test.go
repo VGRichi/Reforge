@@ -40,22 +40,22 @@ func TestInstallerOnX64(t *testing.T) {
 		{"no self-extracting archives", []string{"PortableGit-2.56.0.2-64-bit.7z.exe", "Tool-x64.zip.exe"}, "", false, "<nothing>"},
 	}
 	for _, tt := range tests {
-		if got := name(Installer(assets(tt.files...), tt.pattern, tt.msi, "amd64")); got != tt.want {
+		if got := name(Installer(assets(tt.files...), tt.pattern, tt.msi, false, "amd64")); got != tt.want {
 			t.Errorf("%s: got %s, want %s", tt.desc, got, tt.want)
 		}
 	}
 	for _, f := range []string{"App-macos-setup.exe", "App_osx.exe", "App-linux64.exe", "App.Portable.exe"} {
-		if got := Installer(assets(f), "", false, "amd64"); got != nil {
+		if got := Installer(assets(f), "", false, false, "amd64"); got != nil {
 			t.Errorf("%s should be ignored", f)
 		}
 	}
 }
 
 func TestInstallerOnArm64(t *testing.T) {
-	if got := name(Installer(assets("App-x64.exe", "App-arm64.exe"), "", false, "arm64")); got != "App-arm64.exe" {
+	if got := name(Installer(assets("App-x64.exe", "App-arm64.exe"), "", false, false, "arm64")); got != "App-arm64.exe" {
 		t.Errorf("got %s", got)
 	}
-	if got := Installer(assets("App-x64.exe"), "", false, "arm64"); got != nil {
+	if got := Installer(assets("App-x64.exe"), "", false, false, "arm64"); got != nil {
 		t.Errorf("an x64-only release should be skipped on ARM64, got %s", got.Name)
 	}
 }
@@ -80,8 +80,33 @@ func TestInstallerRealReleases(t *testing.T) {
 		{npp, "arm64", false, "npp.8.9.8.1.Installer.arm64.exe"},
 	}
 	for _, tt := range tests {
-		if got := name(Installer(tt.release, "", tt.msi, tt.arch)); got != tt.want {
+		if got := name(Installer(tt.release, "", tt.msi, false, tt.arch)); got != tt.want {
 			t.Errorf("%s msi=%v: got %s, want %s", tt.arch, tt.msi, got, tt.want)
+		}
+	}
+}
+
+func TestInstallerForTheUserOrAllUsers(t *testing.T) {
+	// Copied from RSCode's release (December 2026): one installer per way of installing, system first
+	rscode := assets("RSCode-1.151.0.5-darwin-arm64.dmg", "RSCode-1.151.0.5-win32-x64.zip",
+		"RSCodeSystemSetup-x64-1.151.0.5.exe", "RSCodeUserSetup-x64-1.151.0.5.exe", "win32-x64-user.json")
+	tests := []struct {
+		desc    string
+		release []github.Asset
+		perUser bool
+		want    string
+	}{
+		{"installed for the user", rscode, true, "RSCodeUserSetup-x64-1.151.0.5.exe"},
+		{"installed for all users", rscode, false, "RSCodeSystemSetup-x64-1.151.0.5.exe"},
+		{"a plain installer over one for all users", assets("App-AllUsers-Setup.exe", "App-Setup.exe"), true, "App-Setup.exe"},
+		{"allusers isn't a user installer", assets("App-allusers.exe", "App-user.exe"), false, "App-allusers.exe"},
+		{"the only installer whoever it's for", assets("App-SystemSetup-x64.exe"), true, "App-SystemSetup-x64.exe"},
+		{"even with nothing else in its name", assets("App-System.exe"), true, "App-System.exe"},
+		{"the architecture matters more", assets("App-UserSetup-arm64.exe", "App-SystemSetup-x64.exe"), true, "App-SystemSetup-x64.exe"},
+	}
+	for _, tt := range tests {
+		if got := name(Installer(tt.release, "", false, tt.perUser, "amd64")); got != tt.want {
+			t.Errorf("%s: got %s, want %s", tt.desc, got, tt.want)
 		}
 	}
 }
