@@ -107,6 +107,8 @@ func (c *Cache) Save() {
 	}
 	if os.WriteFile(c.path+".tmp", data, 0o644) == nil && os.Rename(c.path+".tmp", c.path) == nil {
 		c.changed = false
+	} else {
+		os.Remove(c.path + ".tmp")
 	}
 }
 

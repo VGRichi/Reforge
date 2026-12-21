@@ -14,44 +14,54 @@ func MatchPath(pattern, path string) bool {
 	return Match(strings.ReplaceAll(pattern, `\`, "/"), strings.ReplaceAll(path, `\`, "/"))
 }
 
+// match goes through name once, going back only to the last * on a mismatch: everything else matches
+// one character, so an earlier * never needs to take more. Trying every split at every * instead takes
+// exponential time on patterns like '*a*a*a*b'.
 func match(p, s []rune) bool {
-	for len(p) > 0 {
-		switch p[0] {
-		case '*':
-			for len(p) > 0 && p[0] == '*' {
-				p = p[1:]
-			}
-			if len(p) == 0 {
-				return true
-			}
-			for i := range len(s) + 1 {
-				if match(p, s[i:]) {
-					return true
-				}
-			}
-			return false
-		case '?':
-			if len(s) == 0 {
-				return false
-			}
-		case '[':
-			end := indexRune(p, ']')
-			if end > 1 { // a set; '[' without a closing ']' is a plain character
-				if len(s) == 0 || !inSet(p[1:end], s[0]) {
-					return false
-				}
-				p, s = p[end+1:], s[1:]
+	pi, si := 0, 0
+	star, mark := -1, 0 // the last * seen, and where in s it started matching
+	for si < len(s) {
+		if pi < len(p) && p[pi] == '*' {
+			star, mark = pi, si
+			pi++
+			continue
+		}
+		if pi < len(p) {
+			if n := one(p[pi:], s[si]); n > 0 {
+				pi, si = pi+n, si+1
 				continue
 			}
-			fallthrough
-		default:
-			if len(s) == 0 || s[0] != p[0] {
-				return false
-			}
 		}
-		p, s = p[1:], s[1:]
+		if star < 0 {
+			return false
+		}
+		mark++ // let the last * take one more character
+		pi, si = star+1, mark
 	}
-	return len(s) == 0
+	for pi < len(p) && p[pi] == '*' {
+		pi++
+	}
+	return pi == len(p)
+}
+
+// one reports how much of the pattern matches the character c: 1 for a character or ?, the whole set
+// for [abc], or 0 for no match.
+func one(p []rune, c rune) int {
+	switch p[0] {
+	case '?':
+		return 1
+	case '[':
+		if end := indexRune(p, ']'); end > 1 { // a set; '[' without a closing ']' is a plain character
+			if inSet(p[1:end], c) {
+				return end + 1
+			}
+			return 0
+		}
+	}
+	if p[0] == c {
+		return 1
+	}
+	return 0
 }
 
 func inSet(set []rune, c rune) bool {
