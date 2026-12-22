@@ -104,7 +104,7 @@ func (e *Engine) replaceExtracted(app *applist.App, asset *github.Asset, file, o
 func ExtractedFolder(dir, repo, ver string) string {
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
-		if e.IsDir() && namedLike(e.Name(), repo) && version.Same(e.Name(), ver) {
+		if e.IsDir() && namedLike(e.Name(), repo) && version.Same(withoutRepoName(e.Name(), repo), withoutRepoName(ver, repo)) {
 			return filepath.Join(dir, e.Name())
 		}
 	}
@@ -129,6 +129,7 @@ func newestVersion(entries []fs.DirEntry, repo string) string {
 		if !e.IsDir() {
 			name = archiveBase(name) // the 7 of .7z isn't part of the version
 		}
+		name = withoutRepoName(name, repo) // nor are the digits in d3d8to9
 		if v := version.Parse(name); v != nil && (best == nil || version.Compare(v, best) > 0) {
 			best, found = v, version.Text(name)
 		}
