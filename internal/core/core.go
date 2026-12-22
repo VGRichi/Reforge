@@ -58,6 +58,8 @@ type Result struct {
 	Latest     string `json:"latest"`
 	Status     Status `json:"status"`
 	Note       string `json:"note"`
+
+	restart bool // the installer needs a restart to finish
 }
 
 func (r *Result) set(s Status, note string) { r.Status, r.Note = s, note }

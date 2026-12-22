@@ -104,7 +104,7 @@ func (e *Engine) checkSigner(app *applist.App, asset *github.Asset, file string)
 // keepNewer reports whether to leave a tool as it is because the version you have is newer than the
 // latest release, like a beta: it asks before going back, and r says why when it doesn't.
 func (e *Engine) keepNewer(app *applist.App, release *github.Release, r *Result) bool {
-	have, latest := version.Parse(versionPart(app.InstalledVersion, app.Repository)), version.Parse(versionPart(release.Tag, app.Repository))
+	have, latest := versionOf(app.InstalledVersion, app.Repository), versionOf(release.Tag, app.Repository)
 	if have == nil || latest == nil || version.Compare(have, latest) <= 0 {
 		return false
 	}

@@ -137,6 +137,35 @@ func TestDownloadChecksTheSize(t *testing.T) {
 	}
 }
 
+func TestDownloadThatStopsSending(t *testing.T) {
+	real := stallTimeout
+	stallTimeout = 100 * time.Millisecond
+	defer func() { stallTimeout = real }()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("some"))
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	_, err := (&Client{HTTP: srv.Client()}).Download(Asset{Name: "a.zip", URL: srv.URL, Size: 100}, dir)
+	if err == nil || !strings.Contains(err.Error(), "stopped sending") {
+		t.Fatalf("got %v", err)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Error("a broken download must be deleted")
+	}
+}
+
+func TestRefusedTokenSaysWhatToDo(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusUnauthorized) }))
+	defer srv.Close()
+	c := &Client{HTTP: srv.Client(), API: srv.URL, Token: "expired"}
+	if _, err := c.Latest("o/r", false); err == nil || !strings.Contains(err.Error(), "gh auth login") {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestParseRepo(t *testing.T) {
 	good := map[string]string{
 		"storytold/photocraft":                    "storytold/photocraft",

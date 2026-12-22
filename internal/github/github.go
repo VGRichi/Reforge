@@ -51,10 +51,12 @@ type Client struct {
 	limited  error // GitHub's hourly limit was reached: further requests would fail too
 }
 
-const (
-	apiTimeout   = 30 * time.Second // for one API request
-	stallTimeout = time.Minute      // for a download that stops sending
-)
+const apiTimeout = 30 * time.Second // for one API request
+
+// stallTimeout is for a download that stops sending (tests lower it).
+var stallTimeout = time.Minute
+
+var errStalled = errors.New("it stopped sending. Try again later")
 
 // New returns a client for api.github.com that finds its token with auth when it first needs one.
 func New(auth func() string) *Client {
@@ -147,6 +149,8 @@ func (c *Client) get(path string, v any) error {
 	}
 	defer resp.Body.Close()
 	switch {
+	case resp.StatusCode == http.StatusUnauthorized:
+		return &StatusError{resp.StatusCode, "GitHub didn't accept your token; it may have expired. Check GITHUB_TOKEN or GH_TOKEN, or sign in again with gh auth login"}
 	case resp.StatusCode == http.StatusNotFound:
 		return &StatusError{resp.StatusCode, "repository not found on GitHub (or it's private)"}
 	case (resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests) && resp.Header.Get("X-RateLimit-Remaining") == "0":
@@ -190,10 +194,16 @@ func (c *Client) limitMessage(h http.Header) string {
 func (c *Client) Download(a Asset, dir string) (string, error) {
 	file := filepath.Join(dir, filepath.Base(a.Name))
 	// A big download may take long, so there's no time limit for it all; only for it to stop sending
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	stalled := time.AfterFunc(stallTimeout, cancel)
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
+	stalled := time.AfterFunc(stallTimeout, func() { cancel(errStalled) })
 	defer stalled.Stop()
+	failed := func(err error) error {
+		if cause := context.Cause(ctx); cause != nil { // says more than "context canceled"
+			err = cause
+		}
+		return fmt.Errorf("downloading %s: %w", a.Name, err)
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.URL, nil)
 	if err != nil {
 		return "", err
@@ -201,7 +211,7 @@ func (c *Client) Download(a Asset, dir string) (string, error) {
 	req.Header.Set("User-Agent", "Reforge")
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return "", err
+		return "", failed(err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
@@ -225,7 +235,7 @@ func (c *Client) Download(a Asset, dir string) (string, error) {
 	}
 	if err != nil {
 		os.Remove(file)
-		return "", fmt.Errorf("downloading %s: %w", a.Name, err)
+		return "", failed(err)
 	}
 	// The size GitHub lists catches a cut-off or wrong download, even for files without a checksum
 	if a.Size > 0 && n != a.Size {

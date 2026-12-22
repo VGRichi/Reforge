@@ -214,8 +214,9 @@ func TestAddInstallsAnAppThatIsNotInstalled(t *testing.T) {
 func TestAddForceKeepsWhatWasLearned(t *testing.T) {
 	config := configIn(t)
 	useFakes(t, nil) // never the real GitHub
-	applist.Save(config, []*applist.App{{Name: "Tool", Repository: "o/tool", Type: "archive", Destination: applist.Strings{t.TempDir()}, HadDigest: true, InstalledVersion: "v1"}})
-	if code, _, errOut := reforge(t, config, "add", "o/tool", "--name", "Tool", "--dest", t.TempDir(), "--force"); code != 0 {
+	game := t.TempDir()
+	applist.Save(config, []*applist.App{{Name: "Tool", Repository: "o/tool", Type: "archive", Destination: applist.Strings{game}, HadDigest: true, InstalledVersion: "v1"}})
+	if code, _, errOut := reforge(t, config, "add", "o/tool", "--name", "Tool", "--dest", game, "--keep", "*.ini", "--force"); code != 0 {
 		t.Fatalf("%d %q", code, errOut)
 	}
 	if code, _, _ := reforge(t, config, "add", "o/tool", "--dest", t.TempDir(), "--rename", `a.dll=..\b.dll`); code != 2 {
@@ -223,6 +224,23 @@ func TestAddForceKeepsWhatWasLearned(t *testing.T) {
 	}
 	apps, _ := applist.Load(config)
 	if len(apps) != 1 || !apps[0].HadDigest || apps[0].InstalledVersion != "v1" {
+		t.Errorf("got %+v", apps[0])
+	}
+	// Another folder doesn't have the files yet, so the next update must copy them there
+	reforge(t, config, "add", "o/tool", "--name", "Tool", "--dest", t.TempDir(), "--force")
+	if apps, _ = applist.Load(config); !apps[0].HadDigest || apps[0].InstalledVersion != "" {
+		t.Errorf("another folder: got %+v", apps[0])
+	}
+}
+
+func TestAddForceKeepsTheRememberedTag(t *testing.T) {
+	config := configIn(t)
+	photoCraft(t)
+	applist.Save(config, []*applist.App{{Name: "PhotoCraft", Repository: "storytold/photocraft", InstalledVersion: "v0.9-alpha", InstalledAs: "1.0.0"}})
+	if code, _, errOut := reforge(t, config, "add", "storytold/photocraft", "--prerelease", "--force"); code != 0 {
+		t.Fatalf("%d %q", code, errOut)
+	}
+	if apps, _ := applist.Load(config); !apps[0].Prerelease || apps[0].InstalledVersion != "v0.9-alpha" || apps[0].InstalledAs != "1.0.0" {
 		t.Errorf("got %+v", apps[0])
 	}
 }

@@ -90,6 +90,9 @@ func unzip(file, dest string, left *int64) error {
 			}
 			continue
 		}
+		if !f.Mode().IsRegular() { // links are skipped
+			continue
+		}
 		src, err := f.Open()
 		if err != nil {
 			return err

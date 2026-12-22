@@ -32,6 +32,10 @@ tools shipped as archives (.zip, .7z, .tar.gz). Commands: `add`, `list`, `update
 - When a release has an installer for the current user and one for all users (RSCode's `UserSetup` and
   `SystemSetup`), updates use the one matching how the app is installed; the other installs a second copy.
   After an update, the app Windows added or changed is what's remembered.
+- If Windows shows no change after an installer finishes, `rememberUpdate` asks whether it updated (default
+  No: Failed), since a cancelled installer can report success.
+- Versions in names and tags are read with `versionOf`/`sameRelease`, which leave out the repository's name
+  and the architecture (`d3d8to9-1.2.3`, `tool-win64-1.2`). Tools newer than the latest release ask first.
 - MSI updates run `msiexec /i … /qn /norestart`, plus `ALLUSERS=1` for apps installed for all users (or
   they fail with 1603). All-users apps need admin rights, so without them the status is `NeedsAdmin`.
 - `Engine.DryRun` (used by `list`) checks without downloading or asking anything.

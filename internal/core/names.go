@@ -90,27 +90,12 @@ func withoutRepoName(name, repo string) string {
 	if leaf == "" {
 		return name
 	}
-	for start := range len(name) {
-		matched, end := 0, start
-		for ; end < len(name) && matched < len(leaf); end++ {
-			c := simple(name[end : end+1])
-			if c == "" && matched > 0 {
-				continue // punctuation, like the _ in Opti_Scaler
-			}
-			if c != leaf[matched:matched+1] {
-				break
-			}
-			matched++
-		}
-		if matched < len(leaf) {
-			continue
-		}
-		if endsInDigit.MatchString(leaf) && startsWithNumber.MatchString(name[end:]) {
-			return name
-		}
-		return name[:start] + " " + name[end:]
+	// With any punctuation between its letters, like the _ in Opti_Scaler
+	at := regexp.MustCompile(`(?i)` + strings.Join(strings.Split(leaf, ""), `[^a-z0-9]*`)).FindStringIndex(name)
+	if at == nil || (endsInDigit.MatchString(leaf) && startsWithNumber.MatchString(name[at[1]:])) {
+		return name
 	}
-	return name
+	return name[:at[0]] + " " + name[at[1]:]
 }
 
 // versionPart is a file, folder or tag name without the digits that aren't its version: the repository's
@@ -118,6 +103,9 @@ func withoutRepoName(name, repo string) string {
 func versionPart(name, repo string) string {
 	return archInName.ReplaceAllString(withoutRepoName(name, repo), " ")
 }
+
+// versionOf is the version in a repository's file, folder or tag name, or nil.
+func versionOf(name, repo string) version.Version { return version.Parse(versionPart(name, repo)) }
 
 // sameRelease reports whether two names or tags of a repository have the same version, however each is
 // written.
