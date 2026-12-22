@@ -11,11 +11,13 @@ import (
 // Matching names: apps' names in Installed apps, repositories' names, and file and folder names.
 
 var (
-	notAlphanumeric = regexp.MustCompile(`[^a-zA-Z0-9]`)
-	versionInName   = regexp.MustCompile(`(?i)(^|[^\w.])v?\d+(?:\.\d+)+[\w.+-]*`)
-	spaces          = regexp.MustCompile(`\s{2,}`)
-	repoLink        = regexp.MustCompile(`(?i)github\.com/([\w.-]+)/([\w.-]+)`)
-	notOwners       = map[string]bool{"sponsors": true, "orgs": true, "apps": true, "features": true, "settings": true}
+	notAlphanumeric  = regexp.MustCompile(`[^a-zA-Z0-9]`)
+	versionInName    = regexp.MustCompile(`(?i)(^|[^\w.])v?\d+(?:\.\d+)+[\w.+-]*`)
+	endsInDigit      = regexp.MustCompile(`\d$`)
+	startsWithNumber = regexp.MustCompile(`^\.?\d`)
+	spaces           = regexp.MustCompile(`\s{2,}`)
+	repoLink         = regexp.MustCompile(`(?i)github\.com/([\w.-]+)/([\w.-]+)`)
+	notOwners        = map[string]bool{"sponsors": true, "orgs": true, "apps": true, "features": true, "settings": true}
 )
 
 // simple is a name in lower case without punctuation, for comparing: "Optiscaler_0.9" is "optiscaler09".
@@ -76,6 +78,37 @@ func repoFromLinks(links []string) string {
 func namedLike(name, repo string) bool {
 	leaf := simple(path.Base(repo))
 	return leaf != "" && strings.Contains(simple(name), leaf)
+}
+
+// withoutRepoName leaves the repository's name out of a file, folder or tag name, since digits in it aren't
+// the version: "d3d8to9-1.2.3" is "-1.2.3". Digits that may belong to the version stay: for o/foo2,
+// "foo-2.1" is still 2.1.
+func withoutRepoName(name, repo string) string {
+	leaf := simple(path.Base(repo))
+	if leaf == "" {
+		return name
+	}
+	for start := range len(name) {
+		matched, end := 0, start
+		for ; end < len(name) && matched < len(leaf); end++ {
+			c := simple(name[end : end+1])
+			if c == "" && matched > 0 {
+				continue // punctuation, like the _ in Opti_Scaler
+			}
+			if c != leaf[matched:matched+1] {
+				break
+			}
+			matched++
+		}
+		if matched < len(leaf) {
+			continue
+		}
+		if endsInDigit.MatchString(leaf) && startsWithNumber.MatchString(name[end:]) {
+			return name
+		}
+		return name[:start] + " " + name[end:]
+	}
+	return name
 }
 
 // sameName reports whether a typed name and a repository's name are the same, with + spelled out

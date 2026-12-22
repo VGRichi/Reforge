@@ -9,6 +9,7 @@ import (
 	"github.com/VGRichi/Reforge/internal/applist"
 	"github.com/VGRichi/Reforge/internal/github"
 	"github.com/VGRichi/Reforge/internal/system"
+	"github.com/VGRichi/Reforge/internal/version"
 )
 
 // A Downloads\Mods folder with DXVK 3.1.1's archive, and a newer release with a wrapper folder inside.
@@ -107,6 +108,32 @@ func TestDownloadSkips(t *testing.T) {
 	te.DryRun = true
 	if r := te.Update(app); r.Status != UpdateAvailable || len(te.gh.downloads) != 0 {
 		t.Errorf("dry run: %+v", r)
+	}
+}
+
+func TestVersionOfAToolWithDigitsInItsName(t *testing.T) {
+	const repo = "crosire/d3d8to9"
+	dir := writeTree(t, t.TempDir(), map[string]string{"d3d8to9-1.2.3/d3d8.dll": "", "D3D8to9_v1.2.0.zip": "", "d3d8to9.zip": ""})
+	if got := DetectVersion(dir, repo); got != "1.2.3" {
+		t.Errorf("version: got %q", got)
+	}
+	for _, ver := range []string{"v1.2.3", "d3d8to9-1.2.3"} {
+		if got := ExtractedFolder(dir, repo, ver); got != filepath.Join(dir, "d3d8to9-1.2.3") {
+			t.Errorf("extracted folder for %s: got %q", ver, got)
+		}
+	}
+	for _, tt := range []struct{ name, repo, want string }{
+		{"d3d8to9", repo, ""}, // no version in it
+		{"v1.2-d3d8to9", repo, "1.2"},
+		{"Opti_Scaler_0.9.4", "optiscaler/OptiScaler", "0.9.4"},
+		{"dxvk3.1", "doitsujin/dxvk", "3.1"},
+		{"foo2-1.3", "o/foo2", "1.3"},
+		{"foo-2.1", "o/foo2", "2.1"}, // the 2 may be the version's
+		{"other-1.0", "o/foo2", "1.0"},
+	} {
+		if got := version.Text(withoutRepoName(tt.name, tt.repo)); got != tt.want {
+			t.Errorf("%s in %s: got %q, want %q", tt.name, tt.repo, got, tt.want)
+		}
 	}
 }
 
