@@ -97,14 +97,17 @@ func Copy(src, dest, backupDir string, opt Options, journal *Journal) (int, erro
 				return nil // your settings stay as they are
 			}
 			backup = filepath.Join(backupDir, relTarget)
-			if err := copyFile(target, backup); err != nil {
+			if _, err := copyFile(target, backup); err != nil {
 				return err
 			}
 		}
-		if err := copyFile(path, target); err != nil {
+		changed, err := copyFile(path, target)
+		if changed { // also when it failed halfway (a full disk, say), so Undo puts that file back too
+			*journal = append(*journal, Change{target, backup})
+		}
+		if err != nil {
 			return err
 		}
-		*journal = append(*journal, Change{target, backup})
 		copied++
 		return nil
 	})
@@ -118,7 +121,7 @@ func (j Journal) Undo() []error {
 	for i := len(j) - 1; i >= 0; i-- {
 		var err error
 		if j[i].Backup != "" {
-			err = copyFile(j[i].Backup, j[i].Target)
+			_, err = copyFile(j[i].Backup, j[i].Target)
 		} else {
 			err = os.Remove(j[i].Target)
 		}
@@ -165,7 +168,8 @@ func Move(src, dst string) error {
 		if d.IsDir() {
 			return os.MkdirAll(target, 0o755)
 		}
-		return copyFile(path, target)
+		_, err = copyFile(path, target)
+		return err
 	})
 	if err != nil {
 		os.RemoveAll(dst)
@@ -190,15 +194,16 @@ func matchAny(patterns []string, names ...string) bool {
 	return false
 }
 
-func copyFile(src, dst string) error {
+// copyFile copies src over dst. changed is whether dst was touched, even if the copy then failed.
+func copyFile(src, dst string) (changed bool, err error) {
 	in, err := os.Open(src)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer in.Close()
 	info, err := in.Stat()
 	if err != nil {
-		return err
+		return false, err
 	}
 	return writeFile(dst, in, info.Mode())
 }

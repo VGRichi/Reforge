@@ -199,6 +199,32 @@ func TestUndoPutsEverythingBack(t *testing.T) {
 	}
 }
 
+func TestUndoPutsBackAHalfCopiedFile(t *testing.T) {
+	// A link to a folder opens but can't be read, so the copy fails after emptying the target, like a
+	// full disk would
+	src, dest := t.TempDir(), tree(t, t.TempDir(), map[string]string{"a.dll": "old a"})
+	for _, name := range []string{"a.dll", "b.dll"} {
+		if err := os.Symlink(t.TempDir(), filepath.Join(src, name)); err != nil {
+			t.Skip("can't make links here:", err)
+		}
+	}
+	for _, only := range []string{"a.dll", "b.dll"} { // a replaced file, and an added one
+		var j Journal
+		if _, err := Copy(src, dest, filepath.Join(t.TempDir(), "backup"), Options{Include: []string{only}}, &j); err == nil {
+			t.Fatalf("%s: want the copy to fail", only)
+		}
+		if len(j) != 1 {
+			t.Fatalf("%s: the half-copied file isn't in the journal: %v", only, j)
+		}
+		if errs := j.Undo(); len(errs) != 0 {
+			t.Fatal(errs)
+		}
+	}
+	if got := listFiles(dest); len(got) != 1 || read(t, filepath.Join(dest, "a.dll")) != "old a" {
+		t.Errorf("the folder isn't as it was: %v", got)
+	}
+}
+
 func TestPruneBackups(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{"2026-01-01_10-00-00", "2026-03-01_10-00-00", "2026-02-01_10-00-00", "2026-04-01_10-00-00", "not-a-backup"} {
