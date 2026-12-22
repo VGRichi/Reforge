@@ -51,7 +51,7 @@ func runList(c *cli, args []string) error {
 		c.say(cyan, fmt.Sprintf("Checking %d app(s) for updates...", len(apps)))
 	}
 	e.Check(apps)
-	updates := 0
+	updates, notChecked := 0, 0
 	for _, a := range apps {
 		r := e.Update(a)
 		le := listEntry{Name: a.Name, Repository: a.Repository, Type: "Installer", Installed: r.Installed, Latest: r.Latest,
@@ -64,8 +64,12 @@ func runList(c *cli, args []string) error {
 			le.Type, le.Folder, folder = "Download", a.Folder, a.Folder
 		}
 		c.failed = c.failed || r.Status == core.Failed
-		if r.Status == core.UpdateAvailable {
+		switch r.Status {
+		case core.UpdateAvailable:
 			updates++
+		case core.UpToDate:
+		default: // skipped (like "Folder not found") or not installed
+			notChecked++
 		}
 		entries = append(entries, le)
 		rows = append(rows, []string{le.Name, le.Installed, le.Latest, c.status(r.Status, listStatus(r)), folder})
@@ -80,6 +84,8 @@ func runList(c *cli, args []string) error {
 		c.say(yellow, "1 update available. Install it with: reforge update")
 	case updates > 1:
 		c.say(yellow, fmt.Sprintf("%d updates available. Install them with: reforge update", updates))
+	case notChecked > 0:
+		c.say(yellow, fmt.Sprintf("No updates found, but %d app(s) couldn't be checked. See Status for why.", notChecked))
 	case len(apps) > 0:
 		c.say(green, "Everything is up to date.")
 	}

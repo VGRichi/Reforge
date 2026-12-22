@@ -36,6 +36,7 @@ func TestInstallerOnX64(t *testing.T) {
 		{"never another architecture", []string{"App-arm64.exe", "App-x86.exe", "App-ia32.msi", "App-32bit.exe"}, "", false, "<nothing>"},
 		{"no portable builds, other platforms or non-installers", []string{"App-portable-x64.exe", "App-x64.dmg", "App-linux-x64.exe", "App-x64.zip"}, "", false, "<nothing>"},
 		{"the pattern instead", []string{"App-x64.msi", "App-arm64.msi"}, "*arm64.msi", true, "App-arm64.msi"},
+		{"only installers, whatever the pattern matches", []string{"App-x64.zip", "App-x64.exe.sig", "App-x64.exe"}, "*x64*", false, "App-x64.exe"},
 		{"emacs isn't macOS", []string{"emacs-29.4-installer.exe"}, "", false, "emacs-29.4-installer.exe"},
 		{"no self-extracting archives", []string{"PortableGit-2.56.0.2-64-bit.7z.exe", "Tool-x64.zip.exe"}, "", false, "<nothing>"},
 	}
@@ -122,6 +123,7 @@ func TestArchive(t *testing.T) {
 		{"DXVK, not dxvk-native", []string{"dxvk-native-2.5-steamrt-sniper.tar.gz", "dxvk-2.5.tar.gz"}, "", "dxvk-2.5.tar.gz"},
 		{"no unsupported formats or debug symbols", []string{"tool.rar", "tool-win-x64-pdb.zip", "tool-debug.zip"}, "", "<nothing>"},
 		{"the pattern instead", []string{"tool-win-x64.zip", "tool-full.7z"}, "*full.7z", "tool-full.7z"},
+		{"only archives, whatever the pattern matches", []string{"tool-x64.exe", "tool-x64.zip"}, "*x64*", "tool-x64.zip"},
 		{"not arm64 when a generic Windows one exists", []string{"tool-win-arm64.zip", "tool-win.zip"}, "", "tool-win.zip"},
 		{"nothing rather than another architecture", []string{"tool-win-arm64.zip", "tool-win-x86.zip"}, "", "<nothing>"},
 		{"win32 is a Windows name, not 32-bit", []string{"tool-win32.zip"}, "", "tool-win32.zip"},

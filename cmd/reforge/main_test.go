@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -30,12 +31,20 @@ func (f *fakeReleases) Download(a github.Asset, dir string) (string, error) {
 
 type fakeSystem struct{ programs []system.Program }
 
-func (s *fakeSystem) Programs() ([]system.Program, error)      { return s.programs, nil }
-func (s *fakeSystem) RunInstaller(string, string) (int, error) { return 0, nil }
-func (s *fakeSystem) IsAdmin() bool                            { return false }
-func (s *fakeSystem) Signer(string) (string, error)            { return "", nil }
-func (s *fakeSystem) DownloadOrigin(string) string             { return "" }
-func (s *fakeSystem) WingetPackages() []system.Package         { return nil }
+func (s *fakeSystem) Programs() ([]system.Program, error) { return s.programs, nil }
+func (s *fakeSystem) IsAdmin() bool                       { return false }
+func (s *fakeSystem) Signer(string) (string, error)       { return "", nil }
+func (s *fakeSystem) DownloadOrigin(string) string        { return "" }
+func (s *fakeSystem) WingetPackages() []system.Package    { return nil }
+
+// RunInstaller updates every app to 1.1.0.
+func (s *fakeSystem) RunInstaller(string, string) (int, error) {
+	s.programs = slices.Clone(s.programs)
+	for i := range s.programs {
+		s.programs[i].Version = "1.1.0"
+	}
+	return 0, nil
+}
 
 // useFakes makes the commands use a fake GitHub (one release), a PC with these installed apps, and an
 // empty Downloads folder, which it returns.
@@ -389,6 +398,23 @@ func TestColoursKeepColumnsAligned(t *testing.T) {
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
 	if len(lines) != 4 || !strings.HasPrefix(lines[2], "dxvk        "+green) || !strings.HasPrefix(lines[3], "PhotoCraft  "+yellow) {
 		t.Errorf("got %q", lines)
+	}
+}
+
+func TestListSaysWhenAnAppCouldNotBeChecked(t *testing.T) {
+	config := configIn(t)
+	applist.Save(config, []*applist.App{{Name: "Tool", Repository: "o/tool", Type: "download", Folder: filepath.Join(t.TempDir(), "missing")}})
+	useFakes(t, &github.Release{Tag: "v1.0.0"})
+	if _, _, errOut := reforge(t, config, "list"); strings.Contains(errOut, "Everything is up to date") || !strings.Contains(errOut, "1 app(s) couldn't be checked") {
+		t.Errorf("list: %q", errOut)
+	}
+}
+
+func TestRemoveANameWithBrackets(t *testing.T) {
+	config := configIn(t)
+	applist.Save(config, []*applist.App{{Name: "Tool [Beta]", Repository: "o/tool"}})
+	if code, out, errOut := reforge(t, config, "remove", "Tool [Beta]"); code != 0 || out != "Stopped tracking Tool [Beta]\n" {
+		t.Errorf("%d %q %q", code, out, errOut)
 	}
 }
 

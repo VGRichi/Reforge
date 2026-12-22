@@ -139,9 +139,9 @@ func (e *Engine) latest(app *applist.App) (*github.Release, error) {
 	return e.GitHub.Latest(app.Repository, app.Prerelease)
 }
 
-// sameVersion reports whether a tool's installed version is the release's, however each is written.
-func sameVersion(installed, tag string) bool {
-	return installed == tag || version.Same(installed, tag)
+// sameVersion reports whether two versions are the same, however each is written.
+func sameVersion(a, b string) bool {
+	return a == b || version.Same(a, b)
 }
 
 // Update checks one app and installs its latest release if it's newer. It may change the app (what it

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/VGRichi/Reforge/internal/system"
+	"github.com/VGRichi/Reforge/internal/version"
 )
 
 // Matching names: apps' names in Installed apps, repositories' names, and file and folder names.
@@ -15,6 +16,7 @@ var (
 	versionInName    = regexp.MustCompile(`(?i)(^|[^\w.])v?\d+(?:\.\d+)+[\w.+-]*`)
 	endsInDigit      = regexp.MustCompile(`\d$`)
 	startsWithNumber = regexp.MustCompile(`^\.?\d`)
+	archInName       = regexp.MustCompile(`(?i)x86_64|(win|linux|macos|osx|x|amd|arm|aarch|ia)(32|64)|x86|i[3-6]86|armv[5-8]|(32|64)-?bit`)
 	spaces           = regexp.MustCompile(`\s{2,}`)
 	repoLink         = regexp.MustCompile(`(?i)github\.com/([\w.-]+)/([\w.-]+)`)
 	notOwners        = map[string]bool{"sponsors": true, "orgs": true, "apps": true, "features": true, "settings": true}
@@ -109,6 +111,18 @@ func withoutRepoName(name, repo string) string {
 		return name[:start] + " " + name[end:]
 	}
 	return name
+}
+
+// versionPart is a file, folder or tag name without the digits that aren't its version: the repository's
+// name (d3d8to9) and the architecture (win64). "tool-win64-1.2" is read as 1.2, not 64.
+func versionPart(name, repo string) string {
+	return archInName.ReplaceAllString(withoutRepoName(name, repo), " ")
+}
+
+// sameRelease reports whether two names or tags of a repository have the same version, however each is
+// written.
+func sameRelease(a, b, repo string) bool {
+	return a == b || version.Same(versionPart(a, repo), versionPart(b, repo))
 }
 
 // sameName reports whether a typed name and a repository's name are the same, with + spelled out

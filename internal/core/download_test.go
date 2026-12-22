@@ -98,6 +98,64 @@ func TestDownloadUpToDateWrittenDifferently(t *testing.T) {
 	}
 }
 
+func TestDownloadAsksBeforeGoingBackToAnOlderVersion(t *testing.T) {
+	te, app, _ := downloadCase(t)
+	app.InstalledVersion = "3.2-beta" // the latest stable release is 3.1.2
+	te.DryRun = true
+	if r := te.Update(app); r.Status != Skipped || !strings.Contains(r.Note, "newer than the latest release") {
+		t.Errorf("a check: got %+v", r)
+	}
+	te.DryRun = false
+	te.ask.answers = []int{1}
+	if r := te.Update(app); r.Status != Skipped || len(te.gh.downloads) != 0 || app.InstalledVersion != "3.2-beta" {
+		t.Errorf("No: got %+v", r)
+	}
+	te.ask.answers = []int{0}
+	if r := te.Update(app); r.Status != Updated || app.InstalledVersion != "v3.1.2" {
+		t.Errorf("Yes: got %+v", r)
+	}
+}
+
+func TestToolAsksBeforeGoingBackToAnOlderVersion(t *testing.T) {
+	te, app, game := archiveCase(t)
+	app.InstalledVersion = "v2.6"
+	te.ask.answers = []int{1}
+	if r := te.Update(app); r.Status != Skipped || readFile(t, filepath.Join(game, "d3d11.dll")) != "old d3d11" {
+		t.Errorf("got %+v", r)
+	}
+}
+
+func TestDownloadNamesTheExtractedFolderSoItIsFoundAgain(t *testing.T) {
+	for _, file := range []string{"dxvk-3.1.2.zip", "dxvk.zip"} { // named after the archive, or the release
+		te, app, mods := downloadCase(t)
+		te.gh.payload = zipOf(map[string]string{"bin/d3d11.dll": "new"})
+		te.gh.release = release("v3.1.2", asset(file, te.gh.payload))
+		writeTree(t, mods, map[string]string{"dxvk-3.1.1/bin/d3d11.dll": "old"})
+		if r := te.Update(app); r.Status != Updated {
+			t.Fatalf("%s: got %+v", file, r)
+		}
+		folder := filepath.Join(mods, "dxvk-3.1.2")
+		if readFile(t, filepath.Join(folder, "bin", "d3d11.dll")) != "new" || ExtractedFolder(mods, app.Repository, app.InstalledVersion) != folder {
+			t.Errorf("%s: the next update wouldn't find the folder", file)
+		}
+	}
+}
+
+func TestVersionsWithOtherDigitsInTheName(t *testing.T) {
+	tests := map[string]string{
+		"tool-win64-1.2": "1.2", "tool_x64_v1.2.3": "1.2.3", "tool-x86_64-2.0": "2.0", "tool-arm64-3.1": "3.1",
+		"tool-64-bit-1.4": "1.4", "tool-1.5-win32": "1.5", "tool-win64": "", "v0.9.4": "0.9.4",
+	}
+	for name, want := range tests {
+		if got := version.Text(versionPart(name, "o/tool")); got != want {
+			t.Errorf("%s: got %q, want %q", name, got, want)
+		}
+	}
+	if sameRelease("d3d8to9-1.2.3", "d3d8to9-1.3.0", "crosire/d3d8to9") || !sameRelease("1.3", "d3d8to9-1.3.0", "crosire/d3d8to9") {
+		t.Error("tags with the repository's name in them are compared by its digits")
+	}
+}
+
 func TestDownloadSkips(t *testing.T) {
 	te, app, _ := downloadCase(t)
 	app.Folder = filepath.Join(t.TempDir(), "missing")

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -24,8 +25,11 @@ func (e *Engine) updateDownload(app *applist.App, release *github.Release, r *Re
 		r.set(Skipped, "Folder not found: "+app.Folder)
 		return nil
 	}
-	if sameVersion(app.InstalledVersion, release.Tag) {
+	if sameRelease(app.InstalledVersion, release.Tag, app.Repository) {
 		r.Status = UpToDate
+		return nil
+	}
+	if e.keepNewer(app, release, r) {
 		return nil
 	}
 	asset := pick.Archive(release.Assets, app.Pattern, e.Arch)
@@ -45,7 +49,7 @@ func (e *Engine) updateDownload(app *applist.App, release *github.Release, r *Re
 	note := "Downloaded " + asset.Name
 	// Extract first, so a broken archive changes nothing in the folder
 	if old := ExtractedFolder(app.Folder, app.Repository, app.InstalledVersion); old != "" {
-		name, err := e.replaceExtracted(app, asset, file, old)
+		name, err := e.replaceExtracted(app, release, asset, file, old)
 		if err != nil {
 			return err
 		}
@@ -65,15 +69,18 @@ func (e *Engine) updateDownload(app *applist.App, release *github.Release, r *Re
 
 // replaceExtracted extracts the new archive next to the old version's extracted folder, which moves to
 // the backups (put back if the new one can't be moved in). It returns the new folder's name.
-func (e *Engine) replaceExtracted(app *applist.App, asset *github.Asset, file, old string) (string, error) {
+func (e *Engine) replaceExtracted(app *applist.App, release *github.Release, asset *github.Asset, file, old string) (string, error) {
 	extracted, err := e.extract(asset, file)
 	if err != nil {
 		return "", err
 	}
-	// An archive with one folder inside (dxvk-3.1.2/) keeps its name; otherwise it's named after the archive
+	// An archive with one folder inside (dxvk-3.1.2/) keeps its name; otherwise it's named after the archive.
+	// Either name must say the tool and its version, or the next update wouldn't find the folder: bin/ doesn't
 	src, name := extracted, archiveBase(asset.Name)
-	if entries, _ := os.ReadDir(extracted); len(entries) == 1 && entries[0].IsDir() {
+	if entries, _ := os.ReadDir(extracted); len(entries) == 1 && entries[0].IsDir() && isExtracted(entries[0].Name(), app.Repository, release.Tag) {
 		src, name = filepath.Join(extracted, entries[0].Name()), entries[0].Name()
+	} else if ver := version.Text(versionPart(release.Tag, app.Repository)); ver != "" && !isExtracted(name, app.Repository, release.Tag) {
+		name = path.Base(app.Repository) + "-" + ver
 	}
 	newFolder := filepath.Join(app.Folder, name)
 	if newFolder != old && archive.IsDir(newFolder) {
@@ -104,11 +111,16 @@ func (e *Engine) replaceExtracted(app *applist.App, asset *github.Asset, file, o
 func ExtractedFolder(dir, repo, ver string) string {
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
-		if e.IsDir() && namedLike(e.Name(), repo) && version.Same(withoutRepoName(e.Name(), repo), withoutRepoName(ver, repo)) {
+		if e.IsDir() && isExtracted(e.Name(), repo, ver) {
 			return filepath.Join(dir, e.Name())
 		}
 	}
 	return ""
+}
+
+// isExtracted reports whether a folder name has the repository's name and this version in it.
+func isExtracted(name, repo, ver string) bool {
+	return namedLike(name, repo) && version.Same(versionPart(name, repo), versionPart(ver, repo))
 }
 
 // DetectVersion finds the newest version of a repository's archives or extracted folders in dir, from
@@ -129,7 +141,7 @@ func newestVersion(entries []fs.DirEntry, repo string) string {
 		if !e.IsDir() {
 			name = archiveBase(name) // the 7 of .7z isn't part of the version
 		}
-		name = withoutRepoName(name, repo) // nor are the digits in d3d8to9
+		name = versionPart(name, repo) // nor are the digits in d3d8to9 or win64
 		if v := version.Parse(name); v != nil && (best == nil || version.Compare(v, best) > 0) {
 			best, found = v, version.Text(name)
 		}

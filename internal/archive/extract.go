@@ -4,6 +4,7 @@ package archive
 import (
 	"archive/tar"
 	"archive/zip"
+	"bytes"
 	"compress/gzip"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 )
 
 // Extract unpacks file into dest. .zip and .tar.gz are handled in Go; .7z and .tar.xz need 7-Zip or
@@ -35,7 +37,7 @@ func Extract(file, dest string) error {
 	case strings.HasSuffix(lower, ".tar.gz"), strings.HasSuffix(lower, ".tgz"):
 		return untarGz(file, dest, &left)
 	}
-	if err := extractWithTool(file, dest); err != nil {
+	if err := extractWithTool(file, dest, left); err != nil {
 		return err
 	}
 	return noLinks(dest, filepath.Base(file))
@@ -43,6 +45,8 @@ func Extract(file, dest string) error {
 
 // The unpacked size allowed: up to 100 times the archive's, or 2 GB (tests lower it).
 var maxRatio, minLimit int64 = 100, 2 << 30
+
+var errTooBig = errors.New("the archive unpacks to far more than its size (a zip bomb?); not extracting it")
 
 // limited reads r, failing once more than *left bytes were read from all of an archive's files.
 type limited struct {
@@ -53,7 +57,7 @@ type limited struct {
 func (l limited) Read(p []byte) (int, error) {
 	n, err := l.r.Read(p)
 	if *l.left -= int64(n); *l.left < 0 {
-		return n, errors.New("the archive unpacks to far more than its size (a zip bomb?); not extracting it")
+		return n, errTooBig
 	}
 	return n, err
 }
@@ -163,16 +167,63 @@ func writeFile(target string, r io.Reader, mode os.FileMode) (changed bool, err 
 	return true, err
 }
 
-func extractWithTool(file, dest string) error {
+// runLimited runs a program that extracts into dest, stopping it once more than limit bytes are there.
+func runLimited(cmd *exec.Cmd, dest string, limit int64) (output string, err error) {
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if err := cmd.Start(); err != nil {
+		return "", err
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	check := time.NewTicker(500 * time.Millisecond)
+	defer check.Stop()
+	for {
+		select {
+		case err := <-done:
+			if err == nil && folderSize(dest) > limit {
+				err = errTooBig
+			}
+			return strings.TrimSpace(out.String()), err
+		case <-check.C:
+			if folderSize(dest) > limit {
+				cmd.Process.Kill()
+				<-done
+				return "", errTooBig
+			}
+		}
+	}
+}
+
+// folderSize adds up the files in dir. It asks for each file itself: a folder's listing can show an old
+// size for one that's still being written.
+func folderSize(dir string) int64 {
+	var total int64
+	filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			if info, err := os.Lstat(path); err == nil {
+				total += info.Size()
+			}
+		}
+		return nil
+	})
+	return total
+}
+
+func extractWithTool(file, dest string, limit int64) error {
 	name := filepath.Base(file)
 	is7z := strings.HasSuffix(strings.ToLower(file), ".7z")
 	if sevenZip := findSevenZip(); is7z && sevenZip != "" {
-		if out, err := exec.Command(sevenZip, "x", file, "-o"+dest, "-y").CombinedOutput(); err != nil {
-			return fmt.Errorf("7-Zip could not extract %s: %s", name, strings.TrimSpace(string(out)))
+		out, err := runLimited(exec.Command(sevenZip, "x", file, "-o"+dest, "-y"), dest, limit)
+		if err != nil && !errors.Is(err, errTooBig) {
+			return fmt.Errorf("7-Zip could not extract %s: %s", name, out)
 		}
-		return nil
+		return err
 	}
-	if err := exec.Command(systemTar(), "-xf", file, "-C", dest).Run(); err != nil {
+	if _, err := runLimited(exec.Command(systemTar(), "-xf", file, "-C", dest), dest, limit); err != nil {
+		if errors.Is(err, errTooBig) {
+			return err
+		}
 		if is7z {
 			return fmt.Errorf("could not extract %s. Install 7-Zip and try again (on Windows: winget install --id 7zip.7zip)", name)
 		}

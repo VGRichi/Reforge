@@ -80,10 +80,10 @@ func IsArchive(name string) bool { return archiveExt.MatchString(name) }
 // Installer picks the Windows installer for this PC: the right architecture, the same kind (.msi or
 // .exe) as what's installed, and, when a release has one installer for the current user and one for
 // all users, the one installed the same way (another way installs a second copy of the app). pattern,
-// when set, picks by wildcard instead.
+// when set, picks the installer by wildcard instead.
 func Installer(assets []github.Asset, pattern string, wantMSI, perUser bool, arch Arch) *github.Asset {
 	if pattern != "" {
-		return byPattern(assets, pattern)
+		return byPattern(assets, pattern, installerExt)
 	}
 	return best(assets, func(a github.Asset) (int, bool) {
 		if !installerExt.MatchString(a.Name) || notInstaller.MatchString(a.Name) || otherPlatform.MatchString(a.Name) {
@@ -112,7 +112,7 @@ func Installer(assets []github.Asset, pattern string, wantMSI, perUser bool, arc
 // and builds for other platforms.
 func Archive(assets []github.Asset, pattern string, arch Arch) *github.Asset {
 	if pattern != "" {
-		return byPattern(assets, pattern)
+		return byPattern(assets, pattern, archiveExt)
 	}
 	return best(assets, func(a github.Asset) (int, bool) {
 		if !archiveExt.MatchString(a.Name) ||
@@ -160,9 +160,11 @@ func best(assets []github.Asset, score func(github.Asset) (int, bool)) *github.A
 	return top
 }
 
-func byPattern(assets []github.Asset, pattern string) *github.Asset {
+// byPattern picks the first file of the right kind that matches: '*x64*' also matches an installer's .zip,
+// or its .sig, which can't be installed.
+func byPattern(assets []github.Asset, pattern string, kind *regexp.Regexp) *github.Asset {
 	for i := range assets {
-		if wildcard.Match(pattern, assets[i].Name) {
+		if kind.MatchString(assets[i].Name) && wildcard.Match(pattern, assets[i].Name) {
 			return &assets[i]
 		}
 	}

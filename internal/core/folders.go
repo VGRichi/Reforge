@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strconv"
@@ -34,8 +35,10 @@ func (e *Engine) updateFolders(app *applist.App, release *github.Release, r *Res
 	case len(missing) > 0:
 		r.set(Skipped, "Folder not found: "+strings.Join(missing, ", "))
 		return nil
-	case sameVersion(app.InstalledVersion, release.Tag):
+	case sameRelease(app.InstalledVersion, release.Tag, app.Repository):
 		r.Status = UpToDate
+		return nil
+	case e.keepNewer(app, release, r):
 		return nil
 	}
 	asset := pick.Archive(release.Assets, app.Pattern, e.Arch)
@@ -66,6 +69,12 @@ func (e *Engine) updateFolders(app *applist.App, release *github.Release, r *Res
 	var journal archive.Journal
 	for i, dest := range dests {
 		n, err := archive.Copy(src, dest, filepath.Join(backups, strconv.Itoa(i+1)), opt, &journal)
+		if errors.Is(err, archive.ErrNothingToCopy) { // the files were renamed in this release, say
+			if len(app.Include) == 0 {
+				return fmt.Errorf("%s has no files to copy", asset.Name)
+			}
+			return fmt.Errorf("no file in %s matches --include (%s); nothing was copied", asset.Name, strings.Join(app.Include, ", "))
+		}
 		if err != nil {
 			for _, undoErr := range journal.Undo() {
 				e.warn("%s", undoErr)

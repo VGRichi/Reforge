@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"compress/gzip"
+	"errors"
 	"os"
 	"path/filepath"
 	"sort"
@@ -167,6 +168,29 @@ func TestCopyBacksUpKeepsRenamesAndIncludes(t *testing.T) {
 	}
 }
 
+func TestCopyRenamesIgnoringCase(t *testing.T) {
+	src, dest := tree(t, t.TempDir(), map[string]string{"OptiScaler.dll": "x"}), t.TempDir()
+	var j Journal
+	if _, err := Copy(src, dest, t.TempDir(), Options{Rename: map[string]string{"optiscaler.DLL": "dxgi.dll"}}, &j); err != nil {
+		t.Fatal(err)
+	}
+	if got := listFiles(dest); len(got) != 1 || got[0] != "dxgi.dll" {
+		t.Errorf("files: %v", got)
+	}
+}
+
+func TestCopyNothing(t *testing.T) {
+	src := tree(t, t.TempDir(), map[string]string{"a.ini": "default"})
+	dest := tree(t, t.TempDir(), map[string]string{"a.ini": "mine"})
+	var j Journal
+	if _, err := Copy(src, dest, t.TempDir(), Options{Include: []string{"*.dll"}}, &j); !errors.Is(err, ErrNothingToCopy) {
+		t.Errorf("no file matches: got %v", err)
+	}
+	if _, err := Copy(src, dest, t.TempDir(), Options{Keep: []string{"*.ini"}}, &j); err != nil {
+		t.Errorf("all files kept as they are is fine: got %v", err)
+	}
+}
+
 func TestCopyIncludeByPath(t *testing.T) {
 	src := tree(t, t.TempDir(), map[string]string{"bin/a.dll": "a", "lib/b.dll": "b"})
 	dest := t.TempDir()
@@ -250,10 +274,22 @@ func TestExtractRefusesZipBombs(t *testing.T) {
 	for _, file := range []string{
 		makeZip(t, filepath.Join(dir, "bomb.zip"), map[string]string{"a.txt": big}),
 		makeTarGz(t, filepath.Join(dir, "bomb.tar.gz"), map[string]string{"a.txt": big}),
+		makeTarGz(t, filepath.Join(dir, "bomb.tar.xz"), map[string]string{"a.txt": big}), // for the system's tar, which goes by the content
 	} {
 		if err := Extract(file, filepath.Join(dir, "out")); err == nil || !strings.Contains(err.Error(), "zip bomb") {
 			t.Errorf("%s: got %v", file, err)
 		}
+	}
+}
+
+func TestExtractWithTheSystemsTar(t *testing.T) {
+	dir := t.TempDir()
+	file := makeTarGz(t, filepath.Join(dir, "a.tar.xz"), map[string]string{"x64/a.dll": "new"})
+	if err := Extract(file, filepath.Join(dir, "out")); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, filepath.Join(dir, "out", "x64", "a.dll")); got != "new" {
+		t.Errorf("got %q", got)
 	}
 }
 
