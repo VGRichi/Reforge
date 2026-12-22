@@ -90,7 +90,7 @@ func unzip(file, dest string, left *int64) error {
 		if err != nil {
 			return err
 		}
-		err = writeFile(target, limited{src, left}, f.Mode())
+		_, err = writeFile(target, limited{src, left}, f.Mode())
 		src.Close()
 		if err != nil {
 			return err
@@ -129,7 +129,7 @@ func untarGz(file, dest string, left *int64) error {
 				return err
 			}
 		case tar.TypeReg:
-			if err := writeFile(target, limited{tr, left}, h.FileInfo().Mode()); err != nil {
+			if _, err := writeFile(target, limited{tr, left}, h.FileInfo().Mode()); err != nil {
 				return err
 			}
 		} // links and special files are skipped
@@ -145,20 +145,22 @@ func inside(dest, name string) (string, error) {
 	return target, nil
 }
 
-func writeFile(target string, r io.Reader, mode os.FileMode) error {
+// writeFile writes r to target. changed is whether target was touched: a file in use can't be opened, so
+// it stays as it was, but one that fails after that is cut off.
+func writeFile(target string, r io.Reader, mode os.FileMode) (changed bool, err error) {
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-		return err
+		return false, err
 	}
 	perm := mode.Perm() | 0o600
 	out, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, perm)
 	if err != nil {
-		return err
+		return false, err
 	}
 	_, err = io.Copy(out, r)
 	if closeErr := out.Close(); err == nil {
 		err = closeErr
 	}
-	return err
+	return true, err
 }
 
 func extractWithTool(file, dest string) error {
