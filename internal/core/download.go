@@ -120,7 +120,7 @@ func ExtractedFolder(dir, repo, ver string) string {
 
 // isExtracted reports whether a folder name has the repository's name and this version in it.
 func isExtracted(name, repo, ver string) bool {
-	return namedLike(name, repo) && version.Same(versionPart(name, repo), versionPart(ver, repo))
+	return namedLike(name, repo) && sameRelease(name, ver, repo)
 }
 
 // DetectVersion finds the newest version of a repository's archives or extracted folders in dir, from

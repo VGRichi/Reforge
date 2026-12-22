@@ -3,7 +3,9 @@ package main
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/VGRichi/Reforge/internal/applist"
@@ -114,13 +116,20 @@ func (c *cli) track(listPath string, apps []*applist.App, app *applist.App, forc
 	default:
 		if strings.EqualFold(old.Repository, app.Repository) {
 			app.HadDigest, app.Publisher = old.HadDigest, old.Publisher
-			if !app.IsInstaller() && app.InstalledVersion == "" {
-				app.InstalledVersion = old.InstalledVersion
+			if app.InstalledVersion == "" && sameFiles(old, app) {
+				app.InstalledVersion, app.InstalledAs = old.InstalledVersion, old.InstalledAs
 			}
 		}
 		*old = *app
 	}
 	return applist.Save(listPath, apps)
+}
+
+// sameFiles reports whether two entries of a repository put the same files in the same place. If not (like
+// another --dest), the version is forgotten, so the next update puts them there.
+func sameFiles(a, b *applist.App) bool {
+	return a.Type == b.Type && a.Folder == b.Folder && a.Subfolder == b.Subfolder && a.Pattern == b.Pattern &&
+		slices.Equal(a.Destination, b.Destination) && slices.Equal(a.Include, b.Include) && maps.Equal(a.Rename, b.Rename)
 }
 
 // repository is owner/repo, from what was typed: owner/repo or a GitHub link as it is, or a name looked

@@ -293,6 +293,28 @@ func TestExtractWithTheSystemsTar(t *testing.T) {
 	}
 }
 
+func TestUnzipSkipsLinks(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "links.zip")
+	f, _ := os.Create(file)
+	w := zip.NewWriter(f)
+	link := &zip.FileHeader{Name: "link.dll"}
+	link.SetMode(os.ModeSymlink | 0o777)
+	fw, _ := w.CreateHeader(link)
+	fw.Write([]byte("../../elsewhere.dll"))
+	fw, _ = w.Create("a.dll")
+	fw.Write([]byte("x"))
+	w.Close()
+	f.Close()
+	out := filepath.Join(dir, "out")
+	if err := Extract(file, out); err != nil {
+		t.Fatal(err)
+	}
+	if got := listFiles(out); len(got) != 1 || got[0] != "a.dll" {
+		t.Errorf("files: %v", got)
+	}
+}
+
 func TestNoLinks(t *testing.T) {
 	dir := tree(t, t.TempDir(), map[string]string{"a/b.dll": "x"})
 	if err := noLinks(dir, "tool.7z"); err != nil {
