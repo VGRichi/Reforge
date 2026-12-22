@@ -12,12 +12,13 @@ import (
 // Arch is the architecture to pick for, as Go names it: "amd64" or "arm64".
 type Arch string
 
-// How release file names spell architectures. Go's regexp has no lookbehind, so a bare "x86"
-// (not "x86_64", not "_x86") is checked separately by hasBareX86.
+// How release file names spell architectures. Go's regexp has no lookahead, so hasBareX86 tells "x86" and
+// "x86_64" apart.
 var (
 	x64Names = regexp.MustCompile(`(?i)x64|amd64|x86_64|win64|64-?bit`)
 	armNames = regexp.MustCompile(`(?i)arm64|aarch64`)
 	x86Names = regexp.MustCompile(`(?i)ia32|i386|32-?bit`)
+	bareX86  = regexp.MustCompile(`(?i)(?:^|[^_])x86(_64)?`)
 )
 
 func (a Arch) mine(name string) bool {
@@ -36,18 +37,10 @@ func (a Arch) other(name string) bool {
 
 // hasBareX86 finds "x86" that isn't part of "_x86" or, unless allow64, "x86_64".
 func hasBareX86(name string, allow64 bool) bool {
-	lower := strings.ToLower(name)
-	for i := strings.Index(lower, "x86"); i >= 0; {
-		before := i > 0 && lower[i-1] == '_'
-		after := strings.HasPrefix(lower[i+3:], "_64")
-		if !before && (allow64 || !after) {
+	for _, m := range bareX86.FindAllStringSubmatch(name, -1) {
+		if allow64 || m[1] == "" {
 			return true
 		}
-		next := strings.Index(lower[i+3:], "x86")
-		if next < 0 {
-			break
-		}
-		i += 3 + next
 	}
 	return false
 }
@@ -115,8 +108,7 @@ func Archive(assets []github.Asset, pattern string, arch Arch) *github.Asset {
 		return byPattern(assets, pattern, archiveExt)
 	}
 	return best(assets, func(a github.Asset) (int, bool) {
-		if !archiveExt.MatchString(a.Name) ||
-			notForArchive.MatchString(a.Name) {
+		if !archiveExt.MatchString(a.Name) || notForArchive.MatchString(a.Name) {
 			return 0, false
 		}
 		score := archScore(a.Name, arch)

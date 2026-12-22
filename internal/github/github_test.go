@@ -302,6 +302,27 @@ func TestLimitMessage(t *testing.T) {
 	}
 }
 
+func TestSearchLimitIsItsOwn(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/search/") {
+			w.Write([]byte(`{"tag_name":"v1"}`))
+			return
+		}
+		w.Header().Set("X-RateLimit-Remaining", "0")
+		w.Header().Set("X-RateLimit-Limit", "10")
+		w.Header().Set("X-RateLimit-Resource", "search")
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer srv.Close()
+	c := &Client{HTTP: srv.Client(), API: srv.URL}
+	if _, err := c.Search("dxvk"); err == nil || !strings.Contains(err.Error(), "limit of 10 searches a minute") {
+		t.Errorf("got %v", err)
+	}
+	if _, err := c.Latest("o/r", false); err != nil {
+		t.Errorf("releases can still be checked: got %v", err)
+	}
+}
+
 func TestStopsAskingOnceTheLimitIsReached(t *testing.T) {
 	requests := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

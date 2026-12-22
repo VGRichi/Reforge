@@ -16,7 +16,8 @@ var (
 	versionInName    = regexp.MustCompile(`(?i)(^|[^\w.])v?\d+(?:\.\d+)+[\w.+-]*`)
 	endsInDigit      = regexp.MustCompile(`\d$`)
 	startsWithNumber = regexp.MustCompile(`^\.?\d`)
-	archInName       = regexp.MustCompile(`(?i)x86_64|(win|linux|macos|osx|x|amd|arm|aarch|ia)(32|64)|x86|i[3-6]86|armv[5-8]|(32|64)-?bit`)
+	archInName       = regexp.MustCompile(`(?i)x86_64|(win|windows|linux|macos|osx|x|amd|arm|aarch|ia)(32|64)|win(dows)?(7|8\.1|8|10|11)|x86|i[3-6]86|armv[5-8]|(32|64)-?bit`)
+	dottedVersion    = regexp.MustCompile(`(?i)(?:^|[^a-z0-9.])v?(\d+(?:\.\d+)+)`)
 	spaces           = regexp.MustCompile(`\s{2,}`)
 	repoLink         = regexp.MustCompile(`(?i)github\.com/([\w.-]+)/([\w.-]+)`)
 	notOwners        = map[string]bool{"sponsors": true, "orgs": true, "apps": true, "features": true, "settings": true}
@@ -98,10 +99,15 @@ func withoutRepoName(name, repo string) string {
 	return name[:at[0]] + " " + name[at[1]:]
 }
 
-// versionPart is a file, folder or tag name without the digits that aren't its version: the repository's
-// name (d3d8to9) and the architecture (win64). "tool-win64-1.2" is read as 1.2, not 64.
+// versionPart is the part of a file, folder or tag name that its version is in. It leaves out digits in the
+// repository's name (d3d8to9) and in the system's (win64, win10), and prefers a number with dots that
+// stands on its own: "tool-net8.0-1.2" is 1.2.
 func versionPart(name, repo string) string {
-	return archInName.ReplaceAllString(withoutRepoName(name, repo), " ")
+	name = archInName.ReplaceAllString(withoutRepoName(name, repo), " ")
+	if m := dottedVersion.FindStringSubmatch(name); m != nil {
+		return m[1]
+	}
+	return name
 }
 
 // versionOf is the version in a repository's file, folder or tag name, or nil.

@@ -55,8 +55,8 @@ it doesn't end up in shell history.
   download's note), else from GitHub's search, ranked exact name first, then stars, archived last;
   each match with releases is asked about (Yes/No, up to 5; nobody to ask = No).
 - **Older releases**: a tool or mod newer than the latest release (a beta, say) isn't replaced without
-  asking, like installer apps. Versions are read from names and tags without the repository's name and the
-  architecture, so `d3d8to9-1.2.3` is 1.2.3 and `tool-win64-1.2` is 1.2.
+  asking, like installer apps. Versions are read from names and tags without digits in the repository's
+  name or the system's, so `d3d8to9-1.2.3` is 1.2.3 and `tool-win64-1.2` is 1.2.
 - **Nothing changed**: when an installer reports success but Windows still shows the old version, it asks
   whether the app updated (default No: failed, and tried again next time), since a cancelled installer
   can report success too. An archive that copies no files into a `--dest` folder is an error.

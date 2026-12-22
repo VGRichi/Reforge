@@ -46,7 +46,8 @@ func (e *Engine) updateDownload(app *applist.App, release *github.Release, r *Re
 		return err
 	}
 	defer cleanup()
-	note := "Downloaded " + asset.Name
+	saveAs := archiveName(app, release, asset)
+	note := "Downloaded " + saveAs
 	// Extract first, so a broken archive changes nothing in the folder
 	if old := ExtractedFolder(app.Folder, app.Repository, app.InstalledVersion); old != "" {
 		name, err := e.replaceExtracted(app, release, asset, file, old)
@@ -55,7 +56,7 @@ func (e *Engine) updateDownload(app *applist.App, release *github.Release, r *Re
 		}
 		note += ", extracted to " + name
 	}
-	if err := archive.Move(file, filepath.Join(app.Folder, asset.Name)); err != nil {
+	if err := archive.Move(file, filepath.Join(app.Folder, saveAs)); err != nil {
 		return err
 	}
 	app.InstalledVersion = release.Tag
@@ -65,6 +66,16 @@ func (e *Engine) updateDownload(app *applist.App, release *github.Release, r *Re
 	}
 	r.set(Updated, note)
 	return nil
+}
+
+// archiveName is what a new archive is saved as: its own name, or with the version added when that would
+// replace an older one, since some releases always call it tool.zip.
+func archiveName(app *applist.App, release *github.Release, asset *github.Asset) string {
+	base := archiveBase(asset.Name)
+	if _, err := os.Stat(filepath.Join(app.Folder, asset.Name)); err != nil || sameRelease(base, release.Tag, app.Repository) {
+		return asset.Name
+	}
+	return base + "-" + unsafeChars.ReplaceAllString(release.Tag, "_") + asset.Name[len(base):]
 }
 
 // replaceExtracted extracts the new archive next to the old version's extracted folder, which moves to

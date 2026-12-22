@@ -262,6 +262,8 @@ func silentArgs(file string) string {
 	buf := make([]byte, 4<<20)
 	n, _ := io.ReadFull(f, buf) // one Read may return less
 	switch {
+	case bytes.Contains(buf[:n], []byte(".wixburn")): // a WiX bundle, which can have other installers inside
+		return "/quiet /norestart"
 	case bytes.Contains(buf[:n], []byte("Inno Setup")):
 		return "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
 	case bytes.Contains(buf[:n], []byte("Nullsoft")):
