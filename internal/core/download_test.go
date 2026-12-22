@@ -74,6 +74,18 @@ func TestDownloadExtractsAnArchiveWithoutAWrapperFolder(t *testing.T) {
 	}
 }
 
+func TestDownloadKeepsTheOldArchiveWhenBothHaveTheSameName(t *testing.T) {
+	te, app, mods := downloadCase(t)
+	writeTree(t, mods, map[string]string{"dxvk.tar.gz": "old archive"})
+	te.gh.release = release("v3.1.2", asset("dxvk.tar.gz", te.gh.payload))
+	if r := te.Update(app); r.Status != Updated || !strings.HasPrefix(r.Note, "Downloaded dxvk-v3.1.2.tar.gz") {
+		t.Fatalf("got %+v", r)
+	}
+	if readFile(t, filepath.Join(mods, "dxvk.tar.gz")) != "old archive" || readFile(t, filepath.Join(mods, "dxvk-v3.1.2.tar.gz")) != string(te.gh.payload) {
+		t.Error("both archives should be there")
+	}
+}
+
 func TestDownloadBrokenArchiveChangesNothing(t *testing.T) {
 	te, app, mods := downloadCase(t)
 	writeTree(t, mods, map[string]string{"dxvk-3.1.1/x64/d3d11.dll": "old"})
@@ -145,6 +157,8 @@ func TestVersionsWithOtherDigitsInTheName(t *testing.T) {
 	tests := map[string]string{
 		"tool-win64-1.2": "1.2", "tool_x64_v1.2.3": "1.2.3", "tool-x86_64-2.0": "2.0", "tool-arm64-3.1": "3.1",
 		"tool-64-bit-1.4": "1.4", "tool-1.5-win32": "1.5", "tool-win64": "", "v0.9.4": "0.9.4",
+		"tool-win10-1.2": "1.2", "tool-windows11-3": "3", "tool-win8.1-2.0": "2.0", "tool-net8.0-1.2": "1.2", "tool-1.2-net8.0": "1.2",
+		"tool1.6": "1.6", "tool-x64.1.7": "1.7", "v2-beta1.3": "2", "release-2024.10": "2024.10", "Tool_0.9.4-final.20260718": "0.9.4",
 	}
 	for name, want := range tests {
 		if got := version.Text(versionPart(name, "o/tool")); got != want {

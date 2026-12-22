@@ -155,6 +155,9 @@ func (c *Client) get(path string, v any) error {
 		return &StatusError{resp.StatusCode, "repository not found on GitHub (or it's private)"}
 	case (resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests) && resp.Header.Get("X-RateLimit-Remaining") == "0":
 		err := &StatusError{resp.StatusCode, c.limitMessage(resp.Header)}
+		if resp.Header.Get("X-RateLimit-Resource") == "search" { // searches have their own limit
+			return err
+		}
 		c.mu.Lock()
 		c.limited = err
 		c.mu.Unlock()
@@ -165,7 +168,8 @@ func (c *Client) get(path string, v any) error {
 	return json.NewDecoder(resp.Body).Decode(v)
 }
 
-// limitMessage says GitHub's hourly limit was reached, when it resets, and how to get more.
+// limitMessage says GitHub's limit was reached (by the hour, or by the minute for searches), when it
+// resets, and how to get more.
 func (c *Client) limitMessage(h http.Header) string {
 	limit, when := h.Get("X-RateLimit-Limit"), "soon"
 	if limit == "" {
@@ -182,9 +186,13 @@ func (c *Client) limitMessage(h http.Header) string {
 			when += "s"
 		}
 	}
-	msg := fmt.Sprintf("GitHub's limit of %s checks an hour was reached; it resets %s", limit, when)
+	per, more := "checks an hour", "5,000 an hour"
+	if h.Get("X-RateLimit-Resource") == "search" {
+		per, more = "searches a minute", "more"
+	}
+	msg := fmt.Sprintf("GitHub's limit of %s %s was reached; it resets %s", limit, per, when)
 	if c.token() == "" {
-		msg += ". For 5,000 an hour, sign in with the GitHub CLI (gh auth login) or set GITHUB_TOKEN to a GitHub token"
+		msg += ". For " + more + ", sign in with the GitHub CLI (gh auth login) or set GITHUB_TOKEN to a GitHub token"
 	}
 	return msg
 }

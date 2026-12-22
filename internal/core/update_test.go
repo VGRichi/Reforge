@@ -390,8 +390,8 @@ func TestUpdateFollowsPrereleases(t *testing.T) {
 
 func TestSilentArgs(t *testing.T) {
 	dir := t.TempDir()
-	tests := map[string]string{"inno.exe": "MZ...Inno Setup...", "nsis.exe": "MZ...Nullsoft Install System...", "other.exe": "MZ..."}
-	want := map[string]string{"inno.exe": "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART", "nsis.exe": "/S", "other.exe": ""}
+	tests := map[string]string{"inno.exe": "MZ...Inno Setup...", "nsis.exe": "MZ...Nullsoft Install System...", "other.exe": "MZ...", "wix.exe": "MZ....wixburn...Nullsoft"}
+	want := map[string]string{"inno.exe": "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART", "nsis.exe": "/S", "wix.exe": "/quiet /norestart", "other.exe": ""}
 	for name, content := range tests {
 		path := filepath.Join(dir, name)
 		os.WriteFile(path, []byte(content), 0o644)

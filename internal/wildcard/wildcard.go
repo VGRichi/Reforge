@@ -1,7 +1,10 @@
 // Package wildcard matches names against wildcards like '*.dll', ignoring case.
 package wildcard
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // Match reports whether name matches pattern, where * matches any run of characters (including path
 // separators), ? one character, and [abc] or [a-z] one of a set. A name always matches itself, also with
@@ -52,7 +55,7 @@ func one(p []rune, c rune) int {
 	case '?':
 		return 1
 	case '[':
-		if end := indexRune(p, ']'); end > 1 { // a set; '[' without a closing ']' is a plain character
+		if end := slices.Index(p, ']'); end > 1 { // a set; '[' without a closing ']' is a plain character
 			if inSet(p[1:end], c) {
 				return end + 1
 			}
@@ -77,13 +80,4 @@ func inSet(set []rune, c rune) bool {
 		}
 	}
 	return false
-}
-
-func indexRune(s []rune, r rune) int {
-	for i, c := range s {
-		if c == r {
-			return i
-		}
-	}
-	return -1
 }
