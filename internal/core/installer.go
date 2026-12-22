@@ -19,10 +19,10 @@ import (
 // or .exe) as what's installed.
 func (e *Engine) updateInstaller(app *applist.App, release *github.Release, program *system.Program, r *Result) error {
 	r.Installed = program.Version
-	current, latest := version.Parse(program.Version), version.Parse(release.Tag)
+	current, latest := version.Parse(program.Version), version.Parse(versionPart(release.Tag, app.Repository))
 	remembered := app.InstalledAs != "" && sameVersion(program.Version, app.InstalledAs)
 	if remembered {
-		current = version.Parse(app.InstalledVersion)
+		current = version.Parse(versionPart(app.InstalledVersion, app.Repository))
 	}
 	switch {
 	case current == nil || latest == nil:
@@ -38,6 +38,7 @@ func (e *Engine) updateInstaller(app *applist.App, release *github.Release, prog
 		r.Status = UpToDate
 		return nil
 	}
+	chosen := version.Compare(current, latest) > 0 // you said to install it anyway
 	asset := pick.Installer(release.Assets, app.Pattern, program.MSI, program.PerUser, e.Arch)
 	switch {
 	case asset == nil:
@@ -60,8 +61,17 @@ func (e *Engine) updateInstaller(app *applist.App, release *github.Release, prog
 		// What the installer changed, not just the first app named like it: an installer that installed
 		// a second copy instead (for all users, say) would otherwise be remembered as the old copy's update
 		updated := FindProgram(changed(before, after), app.Name)
+		e.programs = after // what the next app's update is compared with
 		if updated == nil {
 			updated = FindProgram(after, app.Name)
+			// Nothing changed: the installer was cancelled or did nothing, unless the app always shows the
+			// same version. Remembering it would hide this release for good. One that needs a restart, or
+			// that you chose to install over a version that looks newer, may well show the same version
+			if updated != nil && !chosen && !strings.Contains(r.Note, restartNote) &&
+				!e.yes(fmt.Sprintf("The installer finished, but Windows still shows %s %s. Did it update to %s?", app.Name, updated.Version, release.Tag)) {
+				r.set(Failed, fmt.Sprintf("The installer finished, but Windows still shows %s", updated.Version))
+				return nil
+			}
 		}
 		remember(app, release, updated)
 	}
@@ -82,6 +92,8 @@ func changed(before, after []system.Program) []system.Program {
 	}
 	return list
 }
+
+const restartNote = "Restart needed to finish"
 
 // remember records the release Reforge just installed and the version Windows shows for it.
 func remember(app *applist.App, release *github.Release, program *system.Program) {
@@ -226,7 +238,7 @@ func (e *Engine) runInstaller(app *applist.App, asset *github.Asset, r *Result, 
 			r.Note += ", signed by " + signer
 		}
 		if code != 0 {
-			r.Note += ". Restart needed to finish"
+			r.Note += ". " + restartNote
 		}
 	default:
 		r.set(Failed, fmt.Sprintf("Installer exit code %d", code))

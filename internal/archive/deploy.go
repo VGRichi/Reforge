@@ -1,6 +1,7 @@
 package archive
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -68,10 +69,26 @@ type Change struct{ Target, Backup string }
 // Journal lists every change, so Undo can put things back.
 type Journal []Change
 
+// ErrNothingToCopy is Copy's error when src has no files, or none that Include matches.
+var ErrNothingToCopy = errors.New("no files to copy")
+
+// newName is what a file is renamed to, ignoring case like the wildcards do; an exact match comes first.
+func (o Options) newName(name string) (string, bool) {
+	if to, ok := o.Rename[name]; ok {
+		return to, true
+	}
+	for from, to := range o.Rename {
+		if strings.EqualFold(from, name) {
+			return to, true
+		}
+	}
+	return "", false
+}
+
 // Copy copies the files under src into dest, backing up each file it replaces into backupDir.
 // It stops at the first error; the journal then holds what was already done.
 func Copy(src, dest, backupDir string, opt Options, journal *Journal) (int, error) {
-	copied := 0
+	copied, matched := 0, 0
 	err := filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
@@ -81,8 +98,9 @@ func Copy(src, dest, backupDir string, opt Options, journal *Journal) (int, erro
 		if len(opt.Include) > 0 && !matchAny(opt.Include, name, rel) {
 			return nil
 		}
+		matched++
 		leaf := name
-		if to, ok := opt.Rename[name]; ok {
+		if to, ok := opt.newName(name); ok {
 			if !ValidName(to) {
 				return fmt.Errorf("can't rename %s to '%s': a new name is a file name, not a path", name, to)
 			}
@@ -111,6 +129,9 @@ func Copy(src, dest, backupDir string, opt Options, journal *Journal) (int, erro
 		copied++
 		return nil
 	})
+	if err == nil && matched == 0 {
+		err = ErrNothingToCopy
+	}
 	return copied, err
 }
 

@@ -54,6 +54,12 @@ it doesn't end up in shell history.
 - **`reforge add <name>`**: the repository comes from this PC (an installed app linking to GitHub, a
   download's note), else from GitHub's search, ranked exact name first, then stars, archived last;
   each match with releases is asked about (Yes/No, up to 5; nobody to ask = No).
+- **Older releases**: a tool or mod newer than the latest release (a beta, say) isn't replaced without
+  asking, like installer apps. Versions are read from names and tags without the repository's name and the
+  architecture, so `d3d8to9-1.2.3` is 1.2.3 and `tool-win64-1.2` is 1.2.
+- **Nothing changed**: when an installer reports success but Windows still shows the old version, it asks
+  whether the app updated (default No: failed, and tried again next time), since a cancelled installer
+  can report success too. An archive that copies no files into a `--dest` folder is an error.
 - **Fewer API requests** (60 an hour without a token, per internet connection): answers about latest
   releases are reused for an hour (`cache.json` next to the list), a release
   published less than an hour before it was checked only for 5 minutes (its files may still be
@@ -66,7 +72,7 @@ it doesn't end up in shell history.
   one at a time (updates may ask questions). API requests time out after 30 s, and a download that
   stops sending for a minute.
 - **Safe extraction**: no file outside the folder, no links, and no more than 100 times the archive's
-  size (at least 2 GB). `--rename` and `--subfolder` stay inside their folders.
+  size (at least 2 GB; 7-Zip and `tar` are stopped once they pass it). `--rename` and `--subfolder` stay inside their folders.
 - **Double-click** (Windows): shows the help and turns the window into a PowerShell prompt, instead of
   a window that closes at once.
 

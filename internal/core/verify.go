@@ -5,6 +5,7 @@ import (
 
 	"github.com/VGRichi/Reforge/internal/applist"
 	"github.com/VGRichi/Reforge/internal/github"
+	"github.com/VGRichi/Reforge/internal/version"
 )
 
 // The checksum rules. With a checksum: verified, installed without asking. Without one: asks, unless
@@ -98,6 +99,20 @@ func (e *Engine) checkSigner(app *applist.App, asset *github.Asset, file string)
 		}
 	}
 	return signer, true, nil
+}
+
+// keepNewer reports whether to leave a tool as it is because the version you have is newer than the
+// latest release, like a beta: it asks before going back, and r says why when it doesn't.
+func (e *Engine) keepNewer(app *applist.App, release *github.Release, r *Result) bool {
+	have, latest := version.Parse(versionPart(app.InstalledVersion, app.Repository)), version.Parse(versionPart(release.Tag, app.Repository))
+	if have == nil || latest == nil || version.Compare(have, latest) <= 0 {
+		return false
+	}
+	if !e.DryRun && e.yes(fmt.Sprintf("You have %s %s, newer than its latest release %s. Install %s anyway?", app.Name, app.InstalledVersion, release.Tag, release.Tag)) {
+		return false
+	}
+	r.set(Skipped, "The version you have is newer than the latest release. Run reforge update in a terminal to choose")
+	return true
 }
 
 // yes asks a yes/no question whose safe answer, and default, is No.

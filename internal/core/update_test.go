@@ -16,6 +16,7 @@ import (
 func installerCase(t *testing.T) (*testEngine, *applist.App) {
 	te := newEngine(t)
 	te.sys.programs = []system.Program{program("PhotoCraft", "1.0.0", true, false)}
+	te.sys.installs = "1.1.0"
 	te.gh.release = release("v1.1.0", asset("PhotoCraft-1.1.0-x64-setup.exe", te.gh.payload), asset("PhotoCraft-1.1.0-linux.AppImage", nil))
 	return te, &applist.App{Name: "PhotoCraft", Repository: "storytold/photocraft"}
 }
@@ -178,6 +179,41 @@ func TestUpdateIgnoresTheRememberedTagOnceWindowsShowsAnother(t *testing.T) {
 	app.InstalledVersion, app.InstalledAs = "v0.9.0", "0.9.0" // since updated outside Reforge, to 1.1.0
 	te.sys.programs[0].Version = "1.1.0"
 	if r := te.Update(app); r.Status != UpToDate || len(te.sys.runs) != 0 {
+		t.Fatalf("got %+v", r)
+	}
+}
+
+// An installer that was cancelled can still report success; then the release mustn't count as installed.
+func TestUpdateAsksWhenWindowsShowsNoChange(t *testing.T) {
+	te, app := installerCase(t)
+	te.sys.installs = ""
+	te.ask.answers = []int{1} // No, it didn't update
+	if r := te.Update(app); r.Status != Failed || r.Note != "The installer finished, but Windows still shows 1.0.0" || app.InstalledVersion != "" {
+		t.Fatalf("got %+v, remembered %q", r, app.InstalledVersion)
+	}
+	te.ask.answers = []int{0} // Yes: this app always shows the same version
+	if r := te.Update(app); r.Status != Updated || app.InstalledVersion != "v1.1.0" || app.InstalledAs != "1.0.0" {
+		t.Fatalf("got %+v, remembered %q as %q", r, app.InstalledVersion, app.InstalledAs)
+	}
+	if r := te.Update(app); r.Status != UpToDate {
+		t.Fatalf("next time: got %+v", r)
+	}
+}
+
+func TestUpdateDoesNotAskAboutTheVersionBeforeARestart(t *testing.T) {
+	te, app := installerCase(t)
+	te.sys.installs, te.sys.exitCode = "", 3010
+	if r := te.Update(app); r.Status != Updated || app.InstalledVersion != "v1.1.0" {
+		t.Fatalf("got %+v, remembered %q", r, app.InstalledVersion)
+	}
+}
+
+func TestUpdateReadsTagsWithTheNameInThem(t *testing.T) {
+	te, app := installerCase(t)
+	app.Repository = "o/photo2craft"
+	te.gh.release.Tag = "photo2craft-1.1.0" // 1.1.0, not 2
+	te.sys.programs[0].Version = "1.1.0"
+	if r := te.Update(app); r.Status != UpToDate {
 		t.Fatalf("got %+v", r)
 	}
 }
@@ -435,6 +471,18 @@ func TestArchiveUpdateSkips(t *testing.T) {
 	app.Destination = nil
 	if r := te.Update(app); r.Status != Skipped || r.Note != "No destination folder set" {
 		t.Errorf("got %+v", r)
+	}
+}
+
+func TestArchiveUpdateFailsWhenNothingIsCopied(t *testing.T) {
+	te, app, game := archiveCase(t)
+	app.Include = applist.Strings{"*.asi"}
+	r := te.Update(app)
+	if r.Status != Failed || !strings.Contains(r.Note, "matches --include (*.asi)") || app.InstalledVersion != "" {
+		t.Fatalf("got %+v, version %q", r, app.InstalledVersion)
+	}
+	if readFile(t, filepath.Join(game, "d3d11.dll")) != "old d3d11" {
+		t.Error("a file was changed")
 	}
 }
 

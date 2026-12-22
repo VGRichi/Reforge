@@ -4,9 +4,10 @@ package wildcard
 import "strings"
 
 // Match reports whether name matches pattern, where * matches any run of characters (including path
-// separators), ? one character, and [abc] or [a-z] one of a set.
+// separators), ? one character, and [abc] or [a-z] one of a set. A name always matches itself, also with
+// brackets in it, like "Tool [Beta]".
 func Match(pattern, name string) bool {
-	return match([]rune(strings.ToLower(pattern)), []rune(strings.ToLower(name)))
+	return strings.EqualFold(pattern, name) || match([]rune(strings.ToLower(pattern)), []rune(strings.ToLower(name)))
 }
 
 // MatchPath is Match with / and \ treated as the same character, so 'bin\*' matches "bin/x.dll".

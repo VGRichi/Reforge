@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -54,6 +55,7 @@ type run struct{ file, args string }
 type fakeSystem struct {
 	programs    []system.Program
 	after       []system.Program // the installed apps once an installer has run, if set
+	installs    string           // or else: the version the first app has once an installer has run
 	admin       bool
 	signer      string // who signed the installers
 	signerErr   error  // a broken signature
@@ -68,8 +70,12 @@ func (s *fakeSystem) Programs() ([]system.Program, error) { return s.programs, n
 
 func (s *fakeSystem) RunInstaller(file, args string) (int, error) {
 	s.runs = append(s.runs, run{file, args})
-	if s.after != nil {
+	switch {
+	case s.after != nil:
 		s.programs = s.after
+	case s.installs != "" && s.exitCode != 1603:
+		s.programs = slices.Clone(s.programs) // what was read before stays as it was
+		s.programs[0].Version = s.installs
 	}
 	return s.exitCode, nil
 }

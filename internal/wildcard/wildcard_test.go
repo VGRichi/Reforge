@@ -33,6 +33,8 @@ func TestMatch(t *testing.T) {
 		{"**x", "abx", true},
 		{"a*", "", false},
 		{"[", "[", true},
+		{"Tool [Beta]", "tool [beta]", true}, // a name matches itself, though [Beta] is a set too
+		{"Tool [Beta]", "Tool b", true},
 	}
 	for _, tt := range tests {
 		if got := Match(tt.pattern, tt.name); got != tt.want {
