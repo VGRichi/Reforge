@@ -48,6 +48,9 @@ func runList(c *cli, args []string) error {
 	var rows [][]string
 	apps = c.matching(apps, names)
 	if !*asJSON {
+		if len(apps) == 0 { // matching said why
+			return nil
+		}
 		c.say(cyan, fmt.Sprintf("Checking %d app(s) for updates...", len(apps)))
 	}
 	e.Check(apps)
@@ -129,6 +132,9 @@ func runUpdate(c *cli, args []string) error {
 	var results []core.Result
 	todo := c.matching(apps, names)
 	if !*asJSON {
+		if len(todo) == 0 { // matching said why
+			return nil
+		}
 		c.say(cyan, fmt.Sprintf("Checking %d app(s) for updates...", len(todo)))
 	}
 	e.Check(todo) // the checks at once; then the updates one at a time, since they may ask questions

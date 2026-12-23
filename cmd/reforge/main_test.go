@@ -282,6 +282,22 @@ func TestUpdate(t *testing.T) {
 	}
 }
 
+func TestANameThatMatchesNothingOnlyWarns(t *testing.T) {
+	config := configIn(t)
+	applist.Save(config, []*applist.App{{Name: "PhotoCraft", Repository: "storytold/photocraft"}})
+	useFakes(t, nil)
+	for _, command := range []string{"list", "update"} {
+		code, out, errOut := reforge(t, config, command, "Nope")
+		if code != 1 || out != "" || !strings.Contains(errOut, "no app named 'Nope'") || strings.Contains(errOut, "Checking") {
+			t.Errorf("%s: %d %q %q", command, code, out, errOut)
+		}
+		// Scripts still get JSON
+		if code, out, _ := reforge(t, config, command, "Nope", "--json"); code != 1 || out != "[]\n" {
+			t.Errorf("%s --json: %d %q", command, code, out)
+		}
+	}
+}
+
 func TestUpdateWithNobodyToAsk(t *testing.T) {
 	// Input isn't a terminal (like a scheduled task), so an unverified download gets the safe answer: No
 	config := configIn(t)
