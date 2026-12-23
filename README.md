@@ -25,7 +25,7 @@
 - **Can also copy them into your game folders** on every update, with backups and without touching your settings
 - **Finds what you already have**: installed apps that link to GitHub, and GitHub downloads in your Downloads folder
 - **Verifies every download** against GitHub's SHA256 checksums and installers' digital signatures, and never installs an unverified file without asking
-- **One small program**, nothing else to install
+- **One small program**, nothing else to install (except [7-Zip](https://www.7-zip.org) for `.7z` files, if your system's `tar` can't open them; recent Windows 11 can)
 
 Installer apps are Windows-only for now; game mods and tools work on Windows, macOS and Linux.
 <p align="center">
@@ -80,6 +80,14 @@ reforge update              # install the updates
 reforge remove dxvk         # stop tracking (doesn't uninstall)
 ```
 
+To copy a mod into a game's folder on every update, use `--dest`:
+
+```sh
+reforge add doitsujin/dxvk --dest "C:\Games\MyGame" --subfolder x64 --include "d3d11.dll" --include "dxgi.dll"
+```
+
+Files it replaces are backed up first. `--keep "*.ini"` never overwrites your settings, and `--rename OptiScaler.dll=dxgi.dll` renames a file as it's copied.
+
 Every command has `--help` with all its options, like `--prerelease` to follow beta releases, `--pattern` to pick the release file yourself, or `--json` for scripts. Apps installed for all users need an administrator terminal. GitHub allows 60 checks an hour without signing in, and Reforge reuses each check for an hour; for 5,000 an hour, sign in with the [GitHub CLI](https://cli.github.com) (`gh auth login`), which Reforge uses automatically, or set `GITHUB_TOKEN` to a [GitHub token](https://github.com/settings/tokens).
 
 ## Security
@@ -89,6 +97,8 @@ Every command has `--help` with all its options, like `--prerelease` to follow b
 - **Size:** a download that isn't the size GitHub lists is broken, and nothing is installed.
 - **Digital signature:** a signed installer whose signature is broken (changed after signing) is never installed. Reforge remembers who signs each app; if a release is suddenly signed by someone else, or not signed any more, it warns and asks.
 - **Archives:** nothing is extracted outside its folder, links are refused, and an archive that unpacks to far more than its size (a zip bomb) is rejected.
+- **Older releases:** if the version you have is newer than the latest release (a beta, say), it asks before replacing it.
+- **Nothing changed:** if an installer finishes but Windows still shows the old version, it asks whether the app updated, since a cancelled installer can report success.
 - **Nobody to ask** (a scheduled task): the answer is No.
 
 A checksum proves you got exactly the file on the release page, and a signature that the developer made it, but neither proves the app is safe. Only track apps from developers you trust. DLL mods can trigger anti-cheat in online games.
